@@ -35,3 +35,18 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `scripts/auto_commit.py`
 
 ---
+
+## [2026-12-02 23:11] `v0.1.0` — `feat(backend): adicionar roteador de IA hibrida e servicos IMAP, CSV/XLSX/OFX e RSS`
+
+- **Por quê:** Conectar provedores Ollama e Gemini com privacidade e suportar leitura de emails, planilhas/extratos e feeds
+- **Como foi feito:** Implementados HybridAIRouter, cliente IMAP com parser financeiro BR, importadores CSV/XLSX/OFX com deduplicacao e coletor RSS/Atom/web_watch
+- **Impacto / Verificação:** 6 arquivo(s) | checagens puladas (--skip-checks)
+- **Arquivos (6):**
+  - `backend/app/ai/__init__.py`
+  - `backend/app/ai/router.py`
+  - `backend/app/services/__init__.py`
+  - `backend/app/services/email_imap.py`
+  - `backend/app/services/feeds.py`
+  - `backend/app/services/importers.py`
+
+---
