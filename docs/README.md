@@ -17,6 +17,7 @@ Bem-vindo à central de documentação do projeto **Monitor Pessoal** (v0.2.0). 
 
 ## Guias Operacionais
 
+- [Configuração das Variáveis de Ambiente (.env, PINs, Gemini, Ollama, IMAP)](guias/CONFIGURACAO_VARIAVEIS.md)
 - [Modo Casal, Nubank Automático, Voz & Biometria](guias/MODO_CASAL_E_VOZ.md)
 - [Acesso Remoto (Hostinger VPS + Tailscale)](guias/ACESSO_REMOTO.md)
 - [Notificações do WhatsApp e Bancos (Android Nativo & MacroDroid)](guias/WHATSAPP_NOTIFICACOES.md)

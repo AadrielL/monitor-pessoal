@@ -8,6 +8,9 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [0.2.1] - 2026-12-02
 
+
+### Documentação
+- **guias**: adicionar guia completo de configuracao das variaveis de ambiente — *Orientar passo a passo como preencher PINs, chaves, Gemini, Ollama, IMAP e webhook no backend/.env*
 ### Corrigido
 - **ci**: gerar local.properties antes do gradle wrapper no build APK — *Corrigir falha do Gradle ao avaliar settings.gradle sem local.properties no runner Ubuntu*
 

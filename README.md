@@ -16,10 +16,7 @@ Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no 
 ## Início Rápido (3 Passos)
 
 1. **Configure suas credenciais no servidor:**
-   Edite `backend\.env` (criado a partir de `backend\.env.example`) e preencha:
-   - `APP_ACCESS_PIN` (Adriel) e `PARTNER_DEFAULT_PIN` (Ludmylla)
-   - `GEMINI_API_KEY` (opcional, para sínteses gerais e transcrição de arquivos de áudio)
-   - `IMAP_USER` e `IMAP_PASSWORD` (Senha de App do Gmail de 16 dígitos)
+   Edite `backend\.env` seguindo o [Guia Completo de Variáveis de Ambiente](docs/guias/CONFIGURACAO_VARIAVEIS.md) (`APP_ACCESS_PIN`, `PARTNER_DEFAULT_PIN`, `GEMINI_API_KEY`, `IMAP_USER`/`IMAP_PASSWORD` e `WEBHOOK_TOKEN`).
 2. **Suba o servidor no PC:**
    Dê um duplo clique em [`iniciar-servidor.bat`](iniciar-servidor.bat) — ele mostra automaticamente o endereço `http://<IP_DO_PC>:8765` para usar no Wi-Fi de casa.
 3. **Instale os APKs gerados no GitHub Actions:**
@@ -41,6 +38,7 @@ Para registrar alterações usando a esteira automatizada:
 
 ## Guias de Operação
 
+- [Configuração das Variáveis de Ambiente (.env)](docs/guias/CONFIGURACAO_VARIAVEIS.md)
 - [Modo Casal, Leitor Nubank, Voz & Biometria](docs/guias/MODO_CASAL_E_VOZ.md)
 - [Acesso Remoto (Hostinger VPS + Tailscale)](docs/guias/ACESSO_REMOTO.md)
 - [Notificações do WhatsApp e Bancos](docs/guias/WHATSAPP_NOTIFICACOES.md)

@@ -250,3 +250,15 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `.github/workflows/build-android.yml`
 
 ---
+
+## [2026-12-02 23:57] `v0.2.1` — `docs(guias): adicionar guia completo de configuracao das variaveis de ambiente`
+
+- **Por quê:** Orientar passo a passo como preencher PINs, chaves, Gemini, Ollama, IMAP e webhook no backend/.env
+- **Como foi feito:** Criado docs/guias/CONFIGURACAO_VARIAVEIS.md e adicionados links no README.md e docs/README.md
+- **Impacto / Verificação:** 3 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (3):**
+  - `README.md`
+  - `docs/README.md`
+  - `docs/guias/CONFIGURACAO_VARIAVEIS.md`
+
+---
