@@ -9,6 +9,9 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 ## [0.1.0] - 2026-12-02
 
 
+
+### Adicionado
+- **backend**: estruturar nucleo FastAPI, SQLite WAL e autenticacao dupla — *Criar base segura e leve em Python 3.11 com persistencia SQLite e suporte simultaneo a Bearer Token (Flutter) e Cookie*
 ### Manutenção e Governança
 - **governanca**: inicializar padrao de versionamento, documentacao e esteira de commits — *Estabelecer regras claras de SemVer, ADRs, historico rastreavel e automacao de commits antes de escrever codigo*
 ### Documentação

@@ -53,7 +53,7 @@ def run_cmd(cmd: list[str], cwd: Path = ROOT, check: bool = True) -> subprocess.
 
 
 def get_changed_files() -> list[str]:
-    res = run_cmd(["git", "status", "--porcelain"])
+    res = run_cmd(["git", "status", "--porcelain", "-uall"])
     files: list[str] = []
     for line in res.stdout.splitlines():
         if not line.strip():
