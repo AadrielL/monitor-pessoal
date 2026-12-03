@@ -8,6 +8,9 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [0.2.0] - 2026-12-02
 
+
+### Documentação
+- **guias**: documentar modo casal, captura automatica Nubank, voz e biometria — *Facilitar configuracao dos celulares Samsung, Redmi e Moto E7 para Adriel e Ludmylla*
 ### Adicionado
 - **backend**: adicionar perfis Adriel e Ludmylla, modo casal/separado e onboarding — *Permitir uso conjunto ou individual pelo Adriel e pela Ludmylla Teixeira com senha propria e perfil vivo*
 - **backend**: adicionar leitor Nubank/bancos, sonhos e dashboards por periodo — *Contabilizar automaticamente notificacoes bancarias e oferecer historico diario/semanal/mensal com sonhos e check-ins*

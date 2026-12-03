@@ -1,15 +1,15 @@
-# Monitor Pessoal Multi-Agente
+# Monitor Pessoal Multi-Agente (v0.2.0)
 
-Sistema pessoal completo hospedado no seu PC Windows com aplicativo nativo **Flutter Android** (otimizado do **Moto E7** ao **Redmi**), **IA Híbrida** (**Ollama local** para privacidade + **Gemini API** para sínteses) e **6 agentes integrados**.
+Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no seu PC Windows com aplicativo nativo **Flutter Android** (compatível do **Moto E7** ao **Redmi** e **Samsung**), **IA Híbrida** (**Ollama local** para privacidade + **Gemini API** para sínteses) e agentes autônomos integrados.
 
-## O que ele faz
+## Principais Recursos
 
-1. **Agente de E-mail (IMAP SSL):** lê sua caixa de entrada, resume mensagens importantes e detecta automaticamente boletos, faturas e Pix, criando lançamentos financeiros e lembretes de vencimento.
-2. **Agente de WhatsApp (Nativo + Webhook):** o próprio aplicativo Flutter lê notificações do WhatsApp no celular (sem precisar de MacroDroid) e envia ao PC com triagem de urgência e deduplicação.
-3. **Agente Financeiro:** Score de Saúde Financeira (0–100), fluxo mensal, orçamentos por categoria, alertas de contas vencendo e importador de planilhas/extratos **CSV, Excel (`.xlsx`) e OFX**.
-4. **Agente de Tarefas & Datas:** organiza tarefas do dia/atrasadas e datas/eventos recorrentes anuais.
-5. **Agente de Programações & Tech:** acompanha feeds **RSS/Atom** e páginas web (`web_watch`) de programação, tecnologia e eventos/programações com filtros por palavra-chave.
-6. **Orquestrador & Chat IA:** gera o Briefing Diário e responde perguntas em linguagem natural cruzando todos os seus dados.
+1. **Perfis + Modo Casal ou Separado + Onboarding Vivo:** perfis individuais com PIN próprio e desbloqueio por **Biometria / Reconhecimento Facial**; alterne em 1 toque entre **Meu Espaço** e **Casal**.
+2. **Contabilização Automática Nubank & Bancos:** lê notificações de compras aprovadas, Pix enviados/recebidos e estornos direto no celular, ignorando recusas, spam e faturas fechadas para não duplicar.
+3. **Dashboards Diário, Semanal e Mensal:** histórico dia a dia, gráfico semanal de 7 dias, comparativo mensal e check-ins diários de humor/energia.
+4. **Objetivos & Sonhos:** metas pessoais ou do casal com barra de progresso, sugestão mensal de aporte e histórico de depósitos.
+5. **Agente Assistente de Voz:** transcrição nativa `pt-BR`, resposta falada (`TextToSpeech`), lançamentos por voz e **navegação direta por comando dentro do app**.
+6. **Agentes de E-mail (IMAP), WhatsApp, Agenda e Programações/Tech:** extrai boletos do e-mail, tria notificações do WhatsApp, organiza tarefas/datas e monitora RSS/sites de programação e eventos.
 
 ---
 
@@ -17,32 +17,31 @@ Sistema pessoal completo hospedado no seu PC Windows com aplicativo nativo **Flu
 
 1. **Configure suas credenciais no servidor:**
    Edite `backend\.env` (criado a partir de `backend\.env.example`) e preencha:
-   - `APP_ACCESS_PIN` (troque o `1234` padrão)
-   - `GEMINI_API_KEY` (opcional, para usar Gemini em pesquisas/resumos gerais)
+   - `APP_ACCESS_PIN` (Adriel) e `PARTNER_DEFAULT_PIN` (Ludmylla)
+   - `GEMINI_API_KEY` (opcional, para sínteses gerais e transcrição de arquivos de áudio)
    - `IMAP_USER` e `IMAP_PASSWORD` (Senha de App do Gmail de 16 dígitos)
 2. **Suba o servidor no PC:**
    Dê um duplo clique em [`iniciar-servidor.bat`](iniciar-servidor.bat) — ele mostra automaticamente o endereço `http://<IP_DO_PC>:8765` para usar no Wi-Fi de casa.
-3. **Gere o APK do App Flutter na nuvem:**
-   Siga o guia [Build do APK na Nuvem](docs/guias/BUILD_APK_NUVEM.md) para compilar via GitHub Actions sem instalar nada pesado no PC.
+3. **Instale os APKs gerados no GitHub Actions:**
+   Siga [Build do APK na Nuvem](docs/guias/BUILD_APK_NUVEM.md) e [Modo Casal, Nubank, Voz & Biometria](docs/guias/MODO_CASAL_E_VOZ.md).
 
 ---
 
 ## Governança, Versionamento e Documentação
-
-Este projeto segue padrão rigoroso de versionamento e documentação rastreável em [`docs/`](docs/README.md):
 
 - [Padrão de Versionamento e Commits](docs/padroes/VERSIONAMENTO.md)
 - [Padrão de Documentação e ADRs](docs/padroes/PADRAO_DOCUMENTACAO.md)
 - [Registro Histórico de Mudanças](docs/historico/REGISTRO_MUDANCAS.md)
 - [Changelog SemVer](CHANGELOG.md)
 
-Para registrar alterações usando a esteira automatizada (atualiza versão, changelog, registro histórico e valida testes):
+Para registrar alterações usando a esteira automatizada:
 ```powershell
 .\scripts\auto-commit.ps1 -Interactive
 ```
 
 ## Guias de Operação
 
+- [Modo Casal, Leitor Nubank, Voz & Biometria](docs/guias/MODO_CASAL_E_VOZ.md)
 - [Acesso Remoto (Hostinger VPS + Tailscale)](docs/guias/ACESSO_REMOTO.md)
-- [Notificações do WhatsApp (Android Nativo & MacroDroid)](docs/guias/WHATSAPP_NOTIFICACOES.md)
-- [Build do APK na Nuvem (Moto E7 & Redmi)](docs/guias/BUILD_APK_NUVEM.md)
+- [Notificações do WhatsApp e Bancos](docs/guias/WHATSAPP_NOTIFICACOES.md)
+- [Build do APK na Nuvem](docs/guias/BUILD_APK_NUVEM.md)

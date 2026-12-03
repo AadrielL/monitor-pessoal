@@ -227,3 +227,16 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/test/widget_test.dart`
 
 ---
+
+## [2026-12-02 23:45] `v0.2.0` — `docs(guias): documentar modo casal, captura automatica Nubank, voz e biometria`
+
+- **Por quê:** Facilitar configuracao dos celulares Samsung, Redmi e Moto E7 para Adriel e Ludmylla
+- **Como foi feito:** Criado MODO_CASAL_E_VOZ.md e atualizados WHATSAPP_NOTIFICACOES.md, docs/README.md e README.md
+- **Impacto / Verificação:** 4 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (4):**
+  - `README.md`
+  - `docs/README.md`
+  - `docs/guias/MODO_CASAL_E_VOZ.md`
+  - `docs/guias/WHATSAPP_NOTIFICACOES.md`
+
+---
