@@ -1,4 +1,4 @@
-"""Rotas de Inbox: Webhook WhatsApp (Flutter nativo / MacroDroid) e E-mails IMAP."""
+"""Rotas de Inbox: Webhook WhatsApp (por usuário) e E-mails IMAP."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from ..agents.email_agent import EmailAgent
 from ..agents.whatsapp_agent import ingest_whatsapp_notification
 from ..db import get_db
-from ..security import verify_session, verify_webhook_token
+from ..security import get_current_user, verify_session, verify_webhook_token
 
 router = APIRouter(prefix="/api", tags=["inbox"])
 
@@ -35,7 +35,7 @@ class EmailPatchRequest(BaseModel):
     is_read: int | None = None
 
 
-def _parse_tolerant_payload(raw_bytes: bytes, content_type: str, query_params: dict[str, str]) -> dict[str, Any]:
+def parse_tolerant_payload(raw_bytes: bytes, content_type: str, query_params: dict[str, str]) -> dict[str, Any]:
     """Aceita JSON normal, JSON com quebras de linha cruas do MacroDroid, form-urlencoded ou query params."""
     text = raw_bytes.decode("utf-8", errors="replace").strip() if raw_bytes else ""
     payload: dict[str, Any] = {}
@@ -50,7 +50,6 @@ def _parse_tolerant_payload(raw_bytes: bytes, content_type: str, query_params: d
                 if isinstance(loaded, dict):
                     payload = loaded
             except json.JSONDecodeError:
-                # MacroDroid costuma injetar \n ou \r reais dentro de strings JSON sem escapar
                 sanitized = text.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
                 sanitized = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", sanitized)
                 try:
@@ -58,14 +57,31 @@ def _parse_tolerant_payload(raw_bytes: bytes, content_type: str, query_params: d
                     if isinstance(loaded, dict):
                         payload = loaded
                 except json.JSONDecodeError:
-                    # Tenta form-urlencoded caso header Content-Type não tenha sido enviado
                     if "=" in text and not text.lstrip().startswith("{"):
                         parsed_qs = parse_qs(text, keep_blank_values=True)
                         payload = {k: v[0] if v else "" for k, v in parsed_qs.items()}
                     else:
                         payload = {"message": text, "sender": "WhatsApp"}
 
-    for key in ("app", "app_name", "sender", "contact", "title", "group", "group_name", "message", "text", "body", "received_at"):
+    for key in (
+        "app",
+        "app_name",
+        "package",
+        "package_name",
+        "bank",
+        "sender",
+        "contact",
+        "title",
+        "group",
+        "group_name",
+        "message",
+        "text",
+        "body",
+        "received_at",
+        "user_slug",
+        "user_id",
+        "scope",
+    ):
         if key not in payload and key in query_params and query_params[key]:
             payload[key] = query_params[key]
 
@@ -80,7 +96,7 @@ async def receive_whatsapp_webhook(
     raw_bytes = await request.body()
     content_type = request.headers.get("content-type", "")
     query_dict = {k: v for k, v in request.query_params.items()}
-    payload = _parse_tolerant_payload(raw_bytes, content_type, query_dict)
+    payload = parse_tolerant_payload(raw_bytes, content_type, query_dict)
     result = ingest_whatsapp_notification(None, payload)
     return {"ok": True, **result}
 
@@ -91,10 +107,10 @@ def list_whatsapp(
     urgency: str | None = None,
     q: str | None = None,
     limit: int = 50,
-    _: str = Depends(verify_session),
+    current_user: dict = Depends(get_current_user),
 ) -> dict:
-    clauses: list[str] = []
-    params: list[Any] = []
+    clauses: list[str] = ["user_id = ?"]
+    params: list[Any] = [int(current_user["id"])]
 
     if resolved in {"0", "1"}:
         clauses.append("is_resolved = ?")
@@ -107,7 +123,7 @@ def list_whatsapp(
         clauses.append("(sender LIKE ? OR group_name LIKE ? OR message LIKE ?)")
         params.extend([like, like, like])
 
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    where_sql = f"WHERE {' AND '.join(clauses)}"
     params.append(min(200, max(1, limit)))
 
     with get_db() as conn:
@@ -165,12 +181,14 @@ def update_whatsapp(
 @router.post("/whatsapp/test")
 def test_whatsapp_notification(
     body: WhatsAppTestRequest,
-    _: str = Depends(verify_session),
+    current_user: dict = Depends(get_current_user),
 ) -> dict:
     res = ingest_whatsapp_notification(
         None,
         {
             "app": "WhatsApp (Simulado)",
+            "user_id": current_user["id"],
+            "user_slug": current_user["slug"],
             "sender": body.sender,
             "group": body.group,
             "message": body.message,

@@ -30,24 +30,43 @@ def _next_occurrence(event_date_iso: str, is_recurring_yearly: int, today: dt.da
     return base_date
 
 
-def build_agenda_snapshot(db_path: str | Path | None) -> dict[str, Any]:
+def build_agenda_snapshot(
+    db_path: str | Path | None = None,
+    user_id: int | None = None,
+    scope: str = "all",
+) -> dict[str, Any]:
     today = dt.date.today()
     today_iso = today.isoformat()
     next_7_iso = (today + dt.timedelta(days=7)).isoformat()
 
+    s = (scope or "all").lower().strip()
+    if s == "personal" and user_id is not None:
+        where_sql = "user_id = ? AND scope = 'personal'"
+        where_params: list[Any] = [user_id]
+    elif s == "couple":
+        where_sql = "scope = 'couple'"
+        where_params = []
+    else:
+        where_sql = "1=1"
+        where_params = []
+
     with get_db(db_path) as conn:
         task_rows = conn.execute(
-            """
+            f"""
             SELECT * FROM tasks
-            WHERE status != 'done'
+            WHERE ({where_sql}) AND status != 'done'
             ORDER BY
                 CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,
                 due_date ASC,
                 CASE priority WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END,
                 id DESC
-            """
+            """,
+            where_params,
         ).fetchall()
-        event_rows = conn.execute("SELECT * FROM events ORDER BY event_date ASC").fetchall()
+        event_rows = conn.execute(
+            f"SELECT * FROM events WHERE ({where_sql}) ORDER BY event_date ASC",
+            where_params,
+        ).fetchall()
 
     overdue_tasks: list[dict[str, Any]] = []
     today_tasks: list[dict[str, Any]] = []

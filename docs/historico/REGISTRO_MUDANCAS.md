@@ -162,3 +162,23 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `docs/adr/ADR-003-modo-casal-bancos-voz-biometria.md`
 
 ---
+
+## [2026-12-02 23:37] `v0.2.0` — `feat(backend): adicionar leitor Nubank/bancos, sonhos e dashboards por periodo`
+
+- **Por quê:** Contabilizar automaticamente notificacoes bancarias e oferecer historico diario/semanal/mensal com sonhos e check-ins
+- **Como foi feito:** Criados bank_notifications.py, analytics.py e goals.py, além de atualizar rotas financeiras, agenda, inbox e dashboard com user_id e scope
+- **Impacto / Verificação:** 11 arquivo(s) | pytest backend passou (14 passed, 1 warning in 5.36s)
+- **Arquivos (11):**
+  - `backend/app/agents/finance_agent.py`
+  - `backend/app/agents/tasks_agent.py`
+  - `backend/app/agents/whatsapp_agent.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/agenda.py`
+  - `backend/app/routers/dashboard.py`
+  - `backend/app/routers/finance.py`
+  - `backend/app/routers/goals.py`
+  - `backend/app/routers/inbox.py`
+  - `backend/app/services/analytics.py`
+  - `backend/app/services/bank_notifications.py`
+
+---

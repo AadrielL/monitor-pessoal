@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from ..ai.router import HybridAIRouter
-from ..db import get_db, utc_now_iso
+from ..db import get_db
+from ..security import resolve_user_row
 from .base import BaseAgent
 
 NOISE_PATTERNS = (
@@ -100,15 +101,21 @@ def ingest_whatsapp_notification(
     received_at = str(payload.get("received_at") or now_iso)
 
     urgency, needs_reply = classify_whatsapp_message(sender, message)
+    user_slug = str(payload.get("user_slug") or "").strip() or None
+    raw_uid = payload.get("user_id")
+    uid_arg = int(raw_uid) if raw_uid is not None else None
 
     with get_db(db_path) as conn:
+        u_row = resolve_user_row(conn, user_id=uid_arg, user_slug=user_slug)
+        uid = int(u_row["id"]) if u_row else 1
+
         dup = conn.execute(
             """
             SELECT id FROM whatsapp_notifications
-            WHERE fingerprint = ? AND created_at >= ?
+            WHERE user_id = ? AND fingerprint = ? AND created_at >= ?
             LIMIT 1
             """,
-            (fingerprint, cutoff_iso),
+            (uid, fingerprint, cutoff_iso),
         ).fetchone()
         if dup:
             return {"stored": False, "reason": "duplicate", "existing_id": dup["id"]}
@@ -116,11 +123,12 @@ def ingest_whatsapp_notification(
         cur = conn.execute(
             """
             INSERT INTO whatsapp_notifications
-                (app_name, sender, group_name, title, message, received_at,
+                (user_id, app_name, sender, group_name, title, message, received_at,
                  fingerprint, urgency, needs_reply, is_resolved, ai_note, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
             """,
             (
+                uid,
                 app_name,
                 sender,
                 group_name,

@@ -15,6 +15,8 @@ from .base import BaseAgent
 def compute_financial_health(
     conn: sqlite3.Connection,
     year_month: str | None = None,
+    user_id: int | None = None,
+    scope: str = "all",
 ) -> dict[str, Any]:
     today = dt.date.today()
     month = year_month or today.strftime("%Y-%m")
@@ -22,14 +24,38 @@ def compute_financial_health(
     next_7_iso = (today + dt.timedelta(days=7)).isoformat()
     next_30_iso = (today + dt.timedelta(days=30)).isoformat()
 
+    s = (scope or "all").lower().strip()
+    if s == "personal" and user_id is not None:
+        tx_scope_sql = "user_id = ? AND scope = 'personal'"
+        tx_scope_params: list[Any] = [user_id]
+        budget_sql = "SELECT category, monthly_limit FROM budgets WHERE user_id = ? AND scope = 'personal' ORDER BY category ASC"
+        budget_params: list[Any] = [user_id]
+    elif s == "couple":
+        tx_scope_sql = (
+            "(scope = 'couple' OR user_id IN "
+            "(SELECT id FROM users WHERE share_finance_with_partner = 1))"
+        )
+        tx_scope_params = []
+        budget_sql = "SELECT category, monthly_limit FROM budgets WHERE scope = 'couple' ORDER BY category ASC"
+        budget_params = []
+    else:
+        tx_scope_sql = "1=1"
+        tx_scope_params = []
+        if user_id is not None:
+            budget_sql = "SELECT category, monthly_limit FROM budgets WHERE user_id = ? AND scope = 'personal' ORDER BY category ASC"
+            budget_params = [user_id]
+        else:
+            budget_sql = "SELECT category, MAX(monthly_limit) AS monthly_limit FROM budgets WHERE scope = 'personal' GROUP BY category ORDER BY category ASC"
+            budget_params = []
+
     month_like = f"{month}-%"
     paid_rows = conn.execute(
-        """
+        f"""
         SELECT type, category, amount
         FROM transactions
-        WHERE status = 'paid' AND date LIKE ?
+        WHERE ({tx_scope_sql}) AND status = 'paid' AND date LIKE ?
         """,
-        (month_like,),
+        [*tx_scope_params, month_like],
     ).fetchall()
 
     income_paid = 0.0
@@ -53,12 +79,13 @@ def compute_financial_health(
     )
 
     pending_rows = conn.execute(
-        """
+        f"""
         SELECT id, type, amount, description, category, date, COALESCE(due_date, date) AS effective_due
         FROM transactions
-        WHERE status = 'pending' AND type = 'expense'
+        WHERE ({tx_scope_sql}) AND status = 'pending' AND type = 'expense'
         ORDER BY effective_due ASC
-        """
+        """,
+        tx_scope_params,
     ).fetchall()
 
     overdue_bills: list[dict[str, Any]] = []
@@ -82,9 +109,7 @@ def compute_financial_health(
         if due <= next_30_iso:
             upcoming_30d_total += amt
 
-    budget_rows = conn.execute(
-        "SELECT category, monthly_limit FROM budgets ORDER BY category ASC"
-    ).fetchall()
+    budget_rows = conn.execute(budget_sql, budget_params).fetchall()
     budgets_map = {str(r["category"]): float(r["monthly_limit"]) for r in budget_rows}
 
     all_cats = sorted(set(budgets_map.keys()) | set(spent_by_category.keys()))
@@ -110,7 +135,6 @@ def compute_financial_health(
 
     categories_report.sort(key=lambda c: (-c["spent"], c["category"]))
 
-    # Cálculo determinístico do Score de Saúde Financeira (0 a 100)
     score = 65
     factors: list[str] = []
 
@@ -163,6 +187,7 @@ def compute_financial_health(
 
     return {
         "month": month,
+        "scope": s,
         "income_paid": round(income_paid, 2),
         "expense_paid": round(expense_paid, 2),
         "balance": balance,
@@ -195,7 +220,12 @@ class FinanceAgent(BaseAgent):
     ) -> dict[str, Any]:
         ctx = context or {}
         with get_db(db_path) as conn:
-            report = compute_financial_health(conn, ctx.get("month"))
+            report = compute_financial_health(
+                conn,
+                year_month=ctx.get("month"),
+                user_id=ctx.get("user_id"),
+                scope=str(ctx.get("scope") or "all"),
+            )
 
         ai_provider = "local-rules"
         advice = ""
