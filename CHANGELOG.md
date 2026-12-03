@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.2.3] - 2026-12-03
+
+### Corrigido
+- **test**: rolar ListView no teste do assistente de permissoes — *Corrigir falha do flutter test no GitHub Actions causada por itens fora da viewport padrao 800x600 no ListView.*
+
+
 ## [0.2.2] - 2026-12-03
 
 ### Adicionado

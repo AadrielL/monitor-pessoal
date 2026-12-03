@@ -297,3 +297,13 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/test/widget_test.dart`
 
 ---
+
+## [2026-12-03 12:07] `v0.2.3` — `fix(test): rolar ListView no teste do assistente de permissoes`
+
+- **Por quê:** Corrigir falha do flutter test no GitHub Actions causada por itens fora da viewport padrao 800x600 no ListView.
+- **Como foi feito:** Usa tester.scrollUntilVisible antes de validar o terceiro card de bateria e tocar no botao Continuar para o Login.
+- **Impacto / Verificação:** 1 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (1):**
+  - `mobile_flutter/test/widget_test.dart`
+
+---

@@ -28,11 +28,20 @@ void main() {
     expect(find.text('Permissões do Celular'), findsOneWidget);
     expect(find.text('Microfone (Assistente de Voz)'), findsOneWidget);
     expect(find.text('Notificações (WhatsApp e Nubank/Bancos)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Segundo Plano sem Restrições (Bateria)'),
+      200,
+    );
     expect(find.text('Segundo Plano sem Restrições (Bateria)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Continuar para o Login'),
+      200,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Continuar para o Login'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Continuar para o Login'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar para o Login'));
     await tester.pumpAndSettle();
 
