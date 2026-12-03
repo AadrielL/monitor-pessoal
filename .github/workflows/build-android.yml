@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configurar Java 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -39,20 +39,24 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Gerar Gradle Wrapper se ausente
-        working-directory: mobile_flutter/android
-        run: |
-          if [ ! -f "./gradlew" ]; then
-            gradle wrapper --gradle-version 8.7
-          fi
-          chmod +x gradlew
-
       - name: Baixar dependências, analisar e testar Flutter
         working-directory: mobile_flutter
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
+
+      - name: Gerar Gradle Wrapper se ausente
+        working-directory: mobile_flutter/android
+        run: |
+          cat > local.properties <<EOF
+          sdk.dir=${ANDROID_SDK_ROOT:-${ANDROID_HOME}}
+          flutter.sdk=${FLUTTER_ROOT}
+          EOF
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
 
       - name: Compilar APKs por arquitetura (Moto E7 e Redmi) e Universal
         working-directory: mobile_flutter

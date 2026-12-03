@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.2.1] - 2026-12-02
+
+### Corrigido
+- **ci**: gerar local.properties antes do gradle wrapper no build APK — *Corrigir falha do Gradle ao avaliar settings.gradle sem local.properties no runner Ubuntu*
+
+
 ## [0.2.0] - 2026-12-02
 
 

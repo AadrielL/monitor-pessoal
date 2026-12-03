@@ -240,3 +240,13 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `docs/guias/WHATSAPP_NOTIFICACOES.md`
 
 ---
+
+## [2026-12-02 23:48] `v0.2.1` — `fix(ci): gerar local.properties antes do gradle wrapper no build APK`
+
+- **Por quê:** Corrigir falha do Gradle ao avaliar settings.gradle sem local.properties no runner Ubuntu
+- **Como foi feito:** Reordenados passos do build-android.yml para rodar flutter pub get/analyze/test primeiro e criar local.properties com FLUTTER_ROOT e ANDROID_HOME
+- **Impacto / Verificação:** 1 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (1):**
+  - `.github/workflows/build-android.yml`
+
+---
