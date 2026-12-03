@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
+import '../services/update_service.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/copilot_widgets.dart';
 import '../widgets/finance_charts.dart';
+import '../widgets/update_banner.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ApiClient api;
@@ -37,6 +39,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DateTime _refDate = DateTime.now();
   Map<String, dynamic>? _summaryData;
   Map<String, dynamic>? _periodData;
+  UpdateCheckResult? _updateInfo;
   bool _loading = true;
   bool _runningAgents = false;
   String? _error;
@@ -51,6 +54,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _load();
+    _checkAppUpdate();
+  }
+
+  Future<void> _checkAppUpdate() async {
+    try {
+      final res = await UpdateService.checkForUpdates(widget.api, force: false);
+      if (!mounted || res == null || !res.shouldShowBanner) return;
+      setState(() => _updateInfo = res);
+    } catch (_) {
+      // Verificação silenciosa: não interrompe o painel se estiver offline
+    }
   }
 
   @override
@@ -250,6 +264,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ? ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      if (_updateInfo != null && _updateInfo!.shouldShowBanner)
+                        UpdateAvailableBanner(
+                          result: _updateInfo!,
+                          onDismiss: () async {
+                            final ver = _updateInfo!.latestVersion;
+                            await UpdateService.dismissVersion(ver);
+                            if (mounted) setState(() => _updateInfo = null);
+                          },
+                        ),
                       EmptyStateCard(
                         icon: Icons.cloud_off,
                         title: 'Sem conexão com o servidor',
@@ -260,6 +283,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
                     children: [
+                      if (_updateInfo != null && _updateInfo!.shouldShowBanner)
+                        UpdateAvailableBanner(
+                          result: _updateInfo!,
+                          onDismiss: () async {
+                            final ver = _updateInfo!.latestVersion;
+                            await UpdateService.dismissVersion(ver);
+                            if (mounted) setState(() => _updateInfo = null);
+                          },
+                        ),
                       SegmentedButton<String>(
                         segments: const [
                           ButtonSegment(value: 'daily', label: Text('Diário')),

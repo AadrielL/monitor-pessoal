@@ -228,6 +228,9 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                     startActivity(intent)
                     result.success(true)
                 }
+                "getDeviceAbis" -> {
+                    result.success(Build.SUPPORTED_ABIS.toList())
+                }
                 else -> result.notImplemented()
             }
         }

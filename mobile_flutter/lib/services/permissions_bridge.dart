@@ -94,4 +94,16 @@ class PermissionsBridge {
       // Ignorado fora do Android
     }
   }
+
+  static Future<List<String>> getDeviceAbis() async {
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>('getDeviceAbis');
+      if (raw == null) return const <String>[];
+      return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    } on MissingPluginException {
+      return const <String>[];
+    } catch (_) {
+      return const <String>[];
+    }
+  }
 }

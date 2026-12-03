@@ -79,7 +79,7 @@ def validate_commit_message(message: str) -> list[str]:
 
 
 def check_version_sync() -> list[str]:
-    """Verifica se VERSION, backend/app/version.py e mobile_flutter/pubspec.yaml coincidem."""
+    """Verifica se VERSION, backend/app/version.py, pubspec.yaml e lib/version.dart coincidem."""
     errors: list[str] = []
     version_file = ROOT / "VERSION"
     if not version_file.exists():
@@ -111,6 +111,18 @@ def check_version_sync() -> list[str]:
         elif m.group(1) != root_version:
             errors.append(
                 f"Versão dessincronizada em mobile_flutter/pubspec.yaml: "
+                f"'{m.group(1)}' != '{root_version}'."
+            )
+
+    flutter_ver_file = ROOT / "mobile_flutter" / "lib" / "version.dart"
+    if flutter_ver_file.exists():
+        content = flutter_ver_file.read_text(encoding="utf-8")
+        m = re.search(r"const\s+String\s+kAppVersion\s*=\s*'([^']+)'", content)
+        if not m:
+            errors.append("kAppVersion não encontrado em mobile_flutter/lib/version.dart.")
+        elif m.group(1) != root_version:
+            errors.append(
+                f"Versão dessincronizada em mobile_flutter/lib/version.dart: "
                 f"'{m.group(1)}' != '{root_version}'."
             )
 

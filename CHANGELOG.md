@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.4.1] - 2026-12-03
+
+### Adicionado
+- **updates**: adicionar checagem automatica de atualizacoes no app e servidor — *Permitir que o app Android e o servidor PC/WSL2 detectem novas versoes no GitHub Releases automaticamente e baixem o APK exato do aparelho.*
+
+
 ## [0.4.0] - 2026-12-03
 
 ### Adicionado

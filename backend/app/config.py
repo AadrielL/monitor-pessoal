@@ -52,6 +52,8 @@ class Settings:
     imap_password: str
     imap_folder: str
     sync_interval_minutes: int
+    github_repo: str = "AadrielL/monitor-pessoal"
+    github_token: str = ""
 
 
 RUNTIME_OVERRIDE_KEYS = (
@@ -118,4 +120,6 @@ def get_settings(db_path: str | Path | None = None) -> Settings:
         imap_password=os.getenv("IMAP_PASSWORD", "").strip(),
         imap_folder=os.getenv("IMAP_FOLDER", "INBOX").strip() or "INBOX",
         sync_interval_minutes=max(0, int(os.getenv("SYNC_INTERVAL_MINUTES", "15"))),
+        github_repo=os.getenv("GITHUB_REPO", "AadrielL/monitor-pessoal").strip() or "AadrielL/monitor-pessoal",
+        github_token=os.getenv("GITHUB_TOKEN", "").strip(),
     )

@@ -11,6 +11,7 @@ from ..ai.router import HybridAIRouter
 from ..config import get_settings
 from ..db import get_db, utc_now_iso
 from ..security import get_current_user, verify_session
+from ..services.updates import check_for_updates
 from ..version import APP_VERSION
 
 router = APIRouter(prefix="/api", tags=["agents"])
@@ -188,6 +189,20 @@ async def get_system_status(
         "sync_interval_minutes": settings.sync_interval_minutes,
         "counts": counts,
     }
+
+
+@router.get("/system/updates")
+async def get_system_updates(
+    client_version: str | None = None,
+    abi: str | None = None,
+    force: bool = False,
+    _: str = Depends(verify_session),
+) -> dict:
+    return await check_for_updates(
+        client_version=client_version,
+        abi=abi,
+        force=force,
+    )
 
 
 @router.patch("/system/settings")

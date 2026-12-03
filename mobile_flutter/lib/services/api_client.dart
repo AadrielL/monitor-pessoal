@@ -628,4 +628,17 @@ class ApiClient {
   Future<Map<String, dynamic>> deletePersonaTrait(int id) {
     return _send(() => http.delete(_uri('/api/assistant/persona/$id'), headers: _headers()));
   }
+
+  Future<Map<String, dynamic>> checkUpdates({
+    required String clientVersion,
+    String? abi,
+    bool force = false,
+  }) {
+    final q = <String, String>{
+      'client_version': clientVersion,
+      if (abi != null && abi.isNotEmpty) 'abi': abi,
+      if (force) 'force': 'true',
+    };
+    return _send(() => http.get(_uri('/api/system/updates', q), headers: _headers()));
+  }
 }

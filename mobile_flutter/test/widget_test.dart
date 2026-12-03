@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monitor_pessoal/main.dart';
+import 'package:monitor_pessoal/services/update_service.dart';
 import 'package:monitor_pessoal/theme/app_theme.dart';
 import 'package:monitor_pessoal/widgets/copilot_widgets.dart';
 import 'package:monitor_pessoal/widgets/finance_charts.dart';
+import 'package:monitor_pessoal/widgets/update_banner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -136,5 +138,39 @@ void main() {
       );
       expect(find.text('Paleta $key'), findsOneWidget);
     }
+  });
+
+  testWidgets('Compara SemVer e renderiza banner de nova versao disponivel', (WidgetTester tester) async {
+    expect(isNewerSemver('0.4.1', '0.4.0'), isTrue);
+    expect(isNewerSemver('0.10.0', '0.4.9'), isTrue);
+    expect(isNewerSemver('0.4.0', '0.4.0'), isFalse);
+    expect(isNewerSemver('0.3.9', '0.4.0'), isFalse);
+
+    const sample = UpdateCheckResult(
+      currentVersion: '0.4.0',
+      latestVersion: '0.4.1',
+      serverVersion: '0.4.0',
+      appUpdateAvailable: true,
+      serverUpdateAvailable: true,
+      recommendedApkName: 'monitor-pessoal-redmi-arm64-v8a.apk',
+      recommendedApkUrl: 'https://github.com/AadrielL/monitor-pessoal/releases/latest',
+      releaseUrl: 'https://github.com/AadrielL/monitor-pessoal/releases/latest',
+      releaseNotes: 'Atualizador automático adicionado.',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: UpdateAvailableBanner(
+            result: sample,
+            onDismiss: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nova versão v0.4.1 disponível'), findsOneWidget);
+    expect(find.text('Atualizar'), findsOneWidget);
   });
 }

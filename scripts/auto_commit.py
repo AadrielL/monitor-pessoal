@@ -160,6 +160,18 @@ def sync_version_files(new_version: str, bump_applied: bool) -> list[str]:
                 )
                 pubspec.write_text(updated, encoding="utf-8")
                 touched.append("mobile_flutter/pubspec.yaml")
+
+    flutter_ver = ROOT / "mobile_flutter" / "lib" / "version.dart"
+    if flutter_ver.exists():
+        content = flutter_ver.read_text(encoding="utf-8")
+        updated = re.sub(
+            r"const\s+String\s+kAppVersion\s*=\s*'[^']+'",
+            f"const String kAppVersion = '{new_version}'",
+            content,
+        )
+        if updated != content:
+            flutter_ver.write_text(updated, encoding="utf-8")
+            touched.append("mobile_flutter/lib/version.dart")
     return touched
 
 

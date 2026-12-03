@@ -410,3 +410,31 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/test/widget_test.dart`
 
 ---
+
+## [2026-12-03 14:24] `v0.4.1` — `feat(updates): adicionar checagem automatica de atualizacoes no app e servidor`
+
+- **Por quê:** Permitir que o app Android e o servidor PC/WSL2 detectem novas versoes no GitHub Releases automaticamente e baixem o APK exato do aparelho.
+- **Como foi feito:** Adicionado endpoint GET /api/system/updates com cache e fallback offline, deteccao de ABI nativa no Android, banner e verificador de atualizacao no Flutter, sincronizacao de lib/version.dart e scripts check_updates.py e atualizar-wsl.sh.
+- **Impacto / Verificação:** 19 arquivo(s) | pytest backend passou (26 passed, 1 warning in 13.26s)
+- **Arquivos (19):**
+  - `atualizar-servidor.bat`
+  - `backend/app/config.py`
+  - `backend/app/routers/agents.py`
+  - `backend/app/services/updates.py`
+  - `backend/tests/test_v041_updates.py`
+  - `docs/guias/BUILD_APK_NUVEM.md`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/MainActivity.kt`
+  - `mobile_flutter/lib/screens/dashboard_screen.dart`
+  - `mobile_flutter/lib/screens/settings_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/services/permissions_bridge.dart`
+  - `mobile_flutter/lib/services/update_service.dart`
+  - `mobile_flutter/lib/version.dart`
+  - `mobile_flutter/lib/widgets/update_banner.dart`
+  - `mobile_flutter/test/widget_test.dart`
+  - `scripts/atualizar-wsl.sh`
+  - `scripts/auto_commit.py`
+  - `scripts/check_updates.py`
+  - `scripts/validate_commits.py`
+
+---

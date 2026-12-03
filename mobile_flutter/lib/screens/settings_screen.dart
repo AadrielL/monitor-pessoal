@@ -3,8 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_client.dart';
 import '../services/notification_bridge.dart';
+import '../services/update_service.dart';
 import '../theme/app_theme.dart';
+import '../version.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/update_banner.dart';
 import 'permissions_setup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -44,6 +47,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   String _aiMode = 'hybrid';
   String _ollamaModel = 'qwen2.5:3b';
   bool _loading = true;
+  bool _checkingUpdates = false;
+  UpdateCheckResult? _lastUpdateCheck;
 
   @override
   void initState() {
@@ -141,6 +146,35 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     } catch (e) {
       if (!mounted) return;
       showSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _checkUpdatesNow() async {
+    setState(() => _checkingUpdates = true);
+    try {
+      final res = await UpdateService.checkForUpdates(widget.api, force: true);
+      if (!mounted) return;
+      if (res == null) {
+        showSnack(
+          context,
+          'Não foi possível verificar atualizações agora (sem internet).',
+          isError: true,
+        );
+        return;
+      }
+      setState(() => _lastUpdateCheck = res);
+      if (res.appUpdateAvailable) {
+        await showUpdateDialog(context, res);
+      } else if (res.serverUpdateAvailable) {
+        showSnack(
+          context,
+          'App atualizado (v$kAppVersion), mas o servidor tem v${res.latestVersion} disponível!',
+        );
+      } else {
+        showSnack(context, 'Você já está na versão mais recente (v$kAppVersion)!');
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
     }
   }
 
@@ -455,6 +489,56 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           onPressed: widget.onLogout,
                           icon: const Icon(Icons.logout, color: Color(0xFFEF4444)),
                           label: const Text('Trocar Perfil / Sair', style: TextStyle(color: Color(0xFFEF4444))),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Versão & Atualizações',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'App instalado: v$kAppVersion · Servidor: v${_sysStatus?['version'] ?? '...'}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        if (_lastUpdateCheck != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            _lastUpdateCheck!.appUpdateAvailable
+                                ? 'Nova versão disponível: v${_lastUpdateCheck!.latestVersion} (${_lastUpdateCheck!.recommendedApkName})'
+                                : 'Última Release no GitHub: v${_lastUpdateCheck!.latestVersion} (atualizado)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: _lastUpdateCheck!.appUpdateAvailable
+                                  ? const Color(0xFF10B981)
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _checkingUpdates ? null : _checkUpdatesNow,
+                          icon: _checkingUpdates
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.system_update_outlined),
+                          label: Text(
+                            _checkingUpdates
+                                ? 'Verificando...'
+                                : 'Verificar Atualizações Agora',
+                          ),
                         ),
                       ],
                     ),
