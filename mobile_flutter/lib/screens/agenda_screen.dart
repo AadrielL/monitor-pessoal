@@ -5,8 +5,15 @@ import '../widgets/common_widgets.dart';
 
 class AgendaScreen extends StatefulWidget {
   final ApiClient api;
+  final String scope;
+  final VoidCallback onOpenGoals;
 
-  const AgendaScreen({super.key, required this.api});
+  const AgendaScreen({
+    super.key,
+    required this.api,
+    this.scope = 'personal',
+    required this.onOpenGoals,
+  });
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
@@ -24,11 +31,19 @@ class _AgendaScreenState extends State<AgendaScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant AgendaScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != widget.scope) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final tRes = await widget.api.getTasks(statusFilter: 'all');
-      final eRes = await widget.api.getEvents();
+      final tRes = await widget.api.getTasks(statusFilter: 'all', scope: widget.scope);
+      final eRes = await widget.api.getEvents(scope: widget.scope);
       if (!mounted) return;
       setState(() {
         _tasks = (tRes['items'] as List<dynamic>?) ?? <dynamic>[];
@@ -45,6 +60,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   Future<void> _addTaskSheet() async {
     final titleCtrl = TextEditingController();
     String priority = 'media';
+    String itemScope = widget.scope;
     DateTime? dueDate = DateTime.now();
 
     final ok = await showModalBottomSheet<bool>(
@@ -65,6 +81,15 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   labelText: 'O que precisa ser feito?',
                   border: OutlineInputBorder(),
                 ),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'personal', label: Text('Minha')),
+                  ButtonSegment(value: 'couple', label: Text('Do Casal')),
+                ],
+                selected: <String>{itemScope},
+                onSelectionChanged: (s) => setModalState(() => itemScope = s.first),
               ),
               const SizedBox(height: 10),
               SegmentedButton<String>(
@@ -106,6 +131,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   await widget.api.createTask({
                     'title': titleCtrl.text.trim(),
                     'priority': priority,
+                    'scope': itemScope,
                     'due_date': iso,
                   });
                   if (ctx.mounted) Navigator.pop(ctx, true);
@@ -125,6 +151,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     final titleCtrl = TextEditingController();
     DateTime evDate = DateTime.now();
     bool yearly = false;
+    String itemScope = widget.scope;
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -144,6 +171,15 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   labelText: 'Nome do evento ou data importante',
                   border: OutlineInputBorder(),
                 ),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'personal', label: Text('Pessoal')),
+                  ButtonSegment(value: 'couple', label: Text('Do Casal')),
+                ],
+                selected: <String>{itemScope},
+                onSelectionChanged: (s) => setModalState(() => itemScope = s.first),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -176,6 +212,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   await widget.api.createEvent({
                     'title': titleCtrl.text.trim(),
                     'event_date': iso,
+                    'scope': itemScope,
                     'is_recurring_yearly': yearly ? 1 : 0,
                   });
                   if (ctx.mounted) Navigator.pop(ctx, true);
@@ -193,10 +230,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isCouple = widget.scope == 'couple';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tarefas & Datas'),
+        title: Text(isCouple ? 'Agenda (Casal)' : 'Tarefas & Datas'),
         actions: [
+          IconButton(
+            onPressed: widget.onOpenGoals,
+            tooltip: 'Objetivos & Sonhos',
+            icon: const Icon(Icons.flag_outlined),
+          ),
           IconButton(
             onPressed: _tab == 0 ? _addTaskSheet : _addEventSheet,
             tooltip: _tab == 0 ? 'Nova tarefa' : 'Novo evento',
@@ -253,6 +296,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         final id = t['id'] as int;
         final done = t['status'] == 'done';
         final prio = (t['priority'] ?? 'media').toString();
+        final author = (t['author_name'] ?? '').toString();
 
         return Card(
           child: ListTile(
@@ -269,7 +313,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
                 decoration: done ? TextDecoration.lineThrough : null,
               ),
             ),
-            subtitle: Text('Prazo: ${formatBrDate(t['due_date']?.toString())}'),
+            subtitle: Text(
+              'Prazo: ${formatBrDate(t['due_date']?.toString())}'
+              '${author.isNotEmpty ? ' · $author' : ''}',
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

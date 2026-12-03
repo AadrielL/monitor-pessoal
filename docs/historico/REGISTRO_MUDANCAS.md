@@ -197,3 +197,33 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `backend/tests/test_v02_features.py`
 
 ---
+
+## [2026-12-02 23:44] `v0.2.0` — `feat(flutter): adicionar modo casal, leitor Nubank, dashboards, voz e biometria`
+
+- **Por quê:** Permitir uso por Adriel e Ludmylla com onboarding, leitor Nubank nativo, visao diaria/semanal/mensal, voz STT/TTS e biometria
+- **Como foi feito:** Atualizados AndroidManifest, build.gradle, MainActivity (FlutterFragmentActivity/biometrics/voice), WhatsAppNotificationListener e telas Flutter
+- **Impacto / Verificação:** 21 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (21):**
+  - `mobile_flutter/android/app/build.gradle`
+  - `mobile_flutter/android/app/src/main/AndroidManifest.xml`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/MainActivity.kt`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/WhatsAppNotificationListener.kt`
+  - `mobile_flutter/lib/main.dart`
+  - `mobile_flutter/lib/screens/agenda_screen.dart`
+  - `mobile_flutter/lib/screens/dashboard_screen.dart`
+  - `mobile_flutter/lib/screens/finance_screen.dart`
+  - `mobile_flutter/lib/screens/goals_screen.dart`
+  - `mobile_flutter/lib/screens/home_shell.dart`
+  - `mobile_flutter/lib/screens/login_screen.dart`
+  - `mobile_flutter/lib/screens/more_screen.dart`
+  - `mobile_flutter/lib/screens/onboarding_screen.dart`
+  - `mobile_flutter/lib/screens/profile_screen.dart`
+  - `mobile_flutter/lib/screens/settings_screen.dart`
+  - `mobile_flutter/lib/screens/voice_assistant_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/services/biometric_bridge.dart`
+  - `mobile_flutter/lib/services/notification_bridge.dart`
+  - `mobile_flutter/lib/services/voice_bridge.dart`
+  - `mobile_flutter/test/widget_test.dart`
+
+---

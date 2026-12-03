@@ -74,12 +74,29 @@ class ApiClient {
     return _send(() => http.get(_uri('/health')));
   }
 
-  Future<Map<String, dynamic>> login(String pin) async {
+  Future<Map<String, dynamic>> getProfiles() {
+    return _send(() => http.get(_uri('/api/auth/profiles')));
+  }
+
+  Future<Map<String, dynamic>> registerProfile(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/auth/register-profile'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> login(String pin, {String? userSlug, int? userId}) async {
+    final payload = <String, dynamic>{'pin': pin};
+    if (userSlug != null && userSlug.isNotEmpty) payload['user_slug'] = userSlug;
+    if (userId != null) payload['user_id'] = userId;
     final res = await _send(
       () => http.post(
         _uri('/api/auth/login'),
         headers: _headers(jsonBody: true),
-        body: jsonEncode({'pin': pin}),
+        body: jsonEncode(payload),
       ),
     );
     final newToken = res['token']?.toString();
@@ -103,13 +120,107 @@ class ApiClient {
     );
   }
 
-  Future<Map<String, dynamic>> getDashboard() {
-    return _send(() => http.get(_uri('/api/dashboard'), headers: _headers()));
+  Future<Map<String, dynamic>> getProfile() {
+    return _send(() => http.get(_uri('/api/users/profile'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/users/profile'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> submitOnboarding(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/users/onboarding'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getDashboard({String scope = 'personal'}) {
+    return _send(
+      () => http.get(_uri('/api/dashboard', {'scope': scope}), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> getPeriodDashboard({
+    required String period,
+    String? date,
+    String scope = 'personal',
+  }) {
+    final q = <String, String>{'period': period, 'scope': scope};
+    if (date != null && date.isNotEmpty) q['date'] = date;
+    return _send(
+      () => http.get(_uri('/api/analytics/dashboard', q), headers: _headers()),
+    );
   }
 
   Future<Map<String, dynamic>> generateBriefing() {
     return _send(
       () => http.post(_uri('/api/briefing/generate'), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> getCheckin(String date) {
+    return _send(
+      () => http.get(_uri('/api/checkins', {'date': date}), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> saveCheckin(Map<String, dynamic> body) {
+    return _send(
+      () => http.put(
+        _uri('/api/checkins'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getGoals({String scope = 'all'}) {
+    return _send(
+      () => http.get(_uri('/api/goals', {'scope': scope}), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> createGoal(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/goals'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> updateGoal(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/goals/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteGoal(int id) {
+    return _send(() => http.delete(_uri('/api/goals/$id'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> contributeGoal(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/goals/$id/contribute'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
     );
   }
 
@@ -164,16 +275,19 @@ class ApiClient {
     return _send(() => http.post(_uri('/api/emails/sync'), headers: _headers()));
   }
 
-  Future<Map<String, dynamic>> getFinanceSummary(String month) {
+  Future<Map<String, dynamic>> getFinanceSummary(String month, {String scope = 'personal'}) {
     return _send(
-      () => http.get(_uri('/api/finance/summary', {'month': month}), headers: _headers()),
+      () => http.get(
+        _uri('/api/finance/summary', {'month': month, 'scope': scope}),
+        headers: _headers(),
+      ),
     );
   }
 
-  Future<Map<String, dynamic>> getTransactions(String month) {
+  Future<Map<String, dynamic>> getTransactions(String month, {String scope = 'personal'}) {
     return _send(
       () => http.get(
-        _uri('/api/finance/transactions', {'month': month, 'limit': '120'}),
+        _uri('/api/finance/transactions', {'month': month, 'scope': scope, 'limit': '120'}),
         headers: _headers(),
       ),
     );
@@ -205,12 +319,32 @@ class ApiClient {
     );
   }
 
-  Future<Map<String, dynamic>> upsertBudget(String category, double monthlyLimit) {
+  Future<Map<String, dynamic>> upsertBudget(String category, double monthlyLimit, {String scope = 'personal'}) {
     return _send(
       () => http.put(
         _uri('/api/finance/budgets'),
         headers: _headers(jsonBody: true),
-        body: jsonEncode({'category': category, 'monthly_limit': monthlyLimit}),
+        body: jsonEncode({'category': category, 'monthly_limit': monthlyLimit, 'scope': scope}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getBankNotifications() {
+    return _send(() => http.get(_uri('/api/finance/bank-notifications'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> testBankNotification({String scope = 'personal'}) {
+    return _send(
+      () => http.post(
+        _uri('/api/finance/test-bank-notification'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({
+          'bank': 'Nubank',
+          'package': 'com.nu.production',
+          'title': 'Compra aprovada',
+          'message': 'Compra de R\$ 38,50 aprovada em Padaria Teste',
+          'scope': scope,
+        }),
       ),
     );
   }
@@ -218,9 +352,10 @@ class ApiClient {
   Future<Map<String, dynamic>> importFinanceBytes({
     required String filename,
     required List<int> bytes,
+    String scope = 'personal',
   }) async {
     try {
-      final req = http.MultipartRequest('POST', _uri('/api/finance/import'));
+      final req = http.MultipartRequest('POST', _uri('/api/finance/import', {'scope': scope}));
       final tok = token;
       if (tok != null && tok.isNotEmpty) {
         req.headers['Authorization'] = 'Bearer $tok';
@@ -240,9 +375,12 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> getTasks({String statusFilter = 'open'}) {
+  Future<Map<String, dynamic>> getTasks({String statusFilter = 'open', String scope = 'all'}) {
     return _send(
-      () => http.get(_uri('/api/tasks', {'status_filter': statusFilter}), headers: _headers()),
+      () => http.get(
+        _uri('/api/tasks', {'status_filter': statusFilter, 'scope': scope}),
+        headers: _headers(),
+      ),
     );
   }
 
@@ -270,8 +408,8 @@ class ApiClient {
     return _send(() => http.delete(_uri('/api/tasks/$id'), headers: _headers()));
   }
 
-  Future<Map<String, dynamic>> getEvents() {
-    return _send(() => http.get(_uri('/api/events'), headers: _headers()));
+  Future<Map<String, dynamic>> getEvents({String scope = 'all'}) {
+    return _send(() => http.get(_uri('/api/events', {'scope': scope}), headers: _headers()));
   }
 
   Future<Map<String, dynamic>> createEvent(Map<String, dynamic> body) {
@@ -339,18 +477,31 @@ class ApiClient {
     return _send(() => http.get(_uri('/api/assistant/chat'), headers: _headers()));
   }
 
-  Future<Map<String, dynamic>> sendChatMessage(String message) {
+  Future<Map<String, dynamic>> sendChatMessage(String message, {String scope = 'all'}) {
     return _send(
       () => http.post(
         _uri('/api/assistant/chat'),
         headers: _headers(jsonBody: true),
-        body: jsonEncode({'message': message}),
+        body: jsonEncode({'message': message, 'scope': scope}),
       ),
     );
   }
 
   Future<Map<String, dynamic>> clearChatHistory() {
     return _send(() => http.delete(_uri('/api/assistant/chat'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> sendVoiceCommand({
+    required String text,
+    String scope = 'personal',
+  }) {
+    return _send(
+      () => http.post(
+        _uri('/api/assistant/voice-command'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'text': text, 'scope': scope}),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> getSystemStatus() {

@@ -7,6 +7,7 @@ import '../widgets/common_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   final ApiClient api;
+  final Map<String, dynamic> currentUser;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeChanged;
   final Future<void> Function(String newUrl) onServerUrlChanged;
@@ -15,6 +16,7 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.api,
+    required this.currentUser,
     required this.themeMode,
     required this.onThemeChanged,
     required this.onServerUrlChanged,
@@ -26,11 +28,13 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
-  NotificationListenerStatus _waStatus = NotificationListenerStatus.empty();
+  NotificationListenerStatus _listenerStatus = NotificationListenerStatus.empty();
   Map<String, dynamic>? _sysStatus;
   final TextEditingController _webhookTokenCtrl = TextEditingController();
   late final TextEditingController _serverUrlCtrl;
   bool _waEnabled = false;
+  bool _bankEnabled = false;
+  String _bankScope = 'personal';
   String _aiMode = 'hybrid';
   String _ollamaModel = 'qwen2.5:3b';
   bool _loading = true;
@@ -62,8 +66,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     final st = await NotificationBridge.getStatus();
     if (!mounted) return;
     setState(() {
-      _waStatus = st;
+      _listenerStatus = st;
       _waEnabled = st.enabled;
+      _bankEnabled = st.bankEnabled;
+      _bankScope = st.defaultBankScope == 'couple' ? 'couple' : 'personal';
     });
   }
 
@@ -89,22 +95,26 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     }
   }
 
-  Future<void> _saveWhatsAppListener() async {
+  Future<void> _saveListenersConfig() async {
     final token = _webhookTokenCtrl.text.trim();
-    if (_waEnabled && token.isEmpty) {
+    if ((_waEnabled || _bankEnabled) && token.isEmpty) {
       showSnack(context, 'Informe o WEBHOOK_TOKEN do arquivo .env do PC.', isError: true);
       return;
     }
+    final userSlug = (widget.currentUser['slug'] ?? 'adriel').toString();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('webhook_token', token);
     await NotificationBridge.saveConfig(
       serverUrl: widget.api.cleanBaseUrl,
       webhookToken: token,
       enabled: _waEnabled,
+      bankEnabled: _bankEnabled,
+      defaultBankScope: _bankScope,
+      userSlug: userSlug,
     );
     await _refreshAndroidListener();
     if (!mounted) return;
-    showSnack(context, 'Configuração do leitor de WhatsApp salva no Android!');
+    showSnack(context, 'Configuração de notificações salva para $userSlug!');
   }
 
   Future<void> _saveAiSettings() async {
@@ -180,6 +190,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       models.insert(0, _ollamaModel);
     }
 
+    final nick = (widget.currentUser['nickname'] ?? 'Adriel').toString();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Configurações')),
       body: _loading
@@ -197,21 +209,21 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'WhatsApp Nativo (Android)',
+                              'Notificações Android',
                               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             TagBadge(
-                              text: _waStatus.hasPermission ? 'PERMITIDO' : 'PENDENTE',
-                              color: _waStatus.hasPermission
+                              text: _listenerStatus.hasPermission ? 'PERMITIDO' : 'PENDENTE',
+                              color: _listenerStatus.hasPermission
                                   ? const Color(0xFF10B981)
                                   : const Color(0xFFF59E0B),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Lê notificações do WhatsApp direto no celular e envia ao PC sem precisar de MacroDroid.',
-                          style: TextStyle(fontSize: 12.5),
+                        Text(
+                          'Vinculado ao perfil $nick. Lê notificações de WhatsApp e Bancos (Nubank, Inter, Mercado Pago, etc.) direto do celular.',
+                          style: const TextStyle(fontSize: 12.5),
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
@@ -223,10 +235,30 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Encaminhar notificações ao PC'),
+                          title: const Text('Capturar WhatsApp'),
                           value: _waEnabled,
                           onChanged: (v) => setState(() => _waEnabled = v),
                         ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Contabilizar Nubank / Bancos'),
+                          subtitle: const Text('Lança compras e Pix recebidos direto das notificações'),
+                          value: _bankEnabled,
+                          onChanged: (v) => setState(() => _bankEnabled = v),
+                        ),
+                        if (_bankEnabled) ...[
+                          const Text('Lançamentos automáticos do banco vão para:', style: TextStyle(fontSize: 12.5)),
+                          const SizedBox(height: 6),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'personal', label: Text('Meu Espaço')),
+                              ButtonSegment(value: 'couple', label: Text('Modo Casal')),
+                            ],
+                            selected: <String>{_bankScope},
+                            onSelectionChanged: (s) => setState(() => _bankScope = s.first),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         TextField(
                           controller: _webhookTokenCtrl,
                           obscureText: true,
@@ -237,13 +269,13 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         ),
                         const SizedBox(height: 10),
                         FilledButton(
-                          onPressed: _saveWhatsAppListener,
-                          child: const Text('Salvar Captura WhatsApp'),
+                          onPressed: _saveListenersConfig,
+                          child: const Text('Salvar Captura de Notificações'),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Enviadas: ${_waStatus.forwardedCount}'
-                          '${_waStatus.lastError.isNotEmpty ? ' · Último erro: ${_waStatus.lastError}' : ''}',
+                          'WhatsApp: ${_listenerStatus.forwardedCount} · Bancos: ${_listenerStatus.bankForwardedCount}'
+                          '${_listenerStatus.lastBankError.isNotEmpty ? ' · Erro Banco: ${_listenerStatus.lastBankError}' : ''}',
                           style: TextStyle(
                             fontSize: 11.5,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -365,7 +397,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         TextButton.icon(
                           onPressed: widget.onLogout,
                           icon: const Icon(Icons.logout, color: Color(0xFFEF4444)),
-                          label: const Text('Sair da Conta', style: TextStyle(color: Color(0xFFEF4444))),
+                          label: const Text('Trocar Perfil / Sair', style: TextStyle(color: Color(0xFFEF4444))),
                         ),
                       ],
                     ),

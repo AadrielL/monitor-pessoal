@@ -12,6 +12,7 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 - **backend**: adicionar perfis Adriel e Ludmylla, modo casal/separado e onboarding — *Permitir uso conjunto ou individual pelo Adriel e pela Ludmylla Teixeira com senha propria e perfil vivo*
 - **backend**: adicionar leitor Nubank/bancos, sonhos e dashboards por periodo — *Contabilizar automaticamente notificacoes bancarias e oferecer historico diario/semanal/mensal com sonhos e check-ins*
 - **backend**: implementar agente de voz, navegacao por comando e testes v0.2 — *Permitir controle do app por voz, lancamentos falados, transcricao opcional e cobertura de testes do modo casal e Nubank*
+- **flutter**: adicionar modo casal, leitor Nubank, dashboards, voz e biometria — *Permitir uso por Adriel e Ludmylla com onboarding, leitor Nubank nativo, visao diaria/semanal/mensal, voz STT/TTS e biometria*
 
 
 ## [0.1.0] - 2026-12-02

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'services/api_client.dart';
 
 void main() {
@@ -24,7 +25,16 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
   ThemeMode _themeMode = ThemeMode.dark;
   bool _booting = true;
   bool _authenticated = false;
+  bool _showOnboarding = false;
   String _savedUrl = '';
+  Map<String, dynamic> _currentUser = <String, dynamic>{
+    'id': 1,
+    'slug': 'adriel',
+    'full_name': 'Adriel Morais',
+    'nickname': 'Adriel',
+    'default_scope': 'personal',
+    'onboarding_completed': 1,
+  };
 
   @override
   void initState() {
@@ -53,8 +63,11 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
         try {
           final me = await _api.getMe();
           _authenticated = me['authenticated'] == true;
+          if (_authenticated && me['user'] is Map) {
+            _currentUser = Map<String, dynamic>.from(me['user'] as Map);
+            _showOnboarding = (_currentUser['onboarding_completed'] ?? 1) == 0;
+          }
         } catch (_) {
-          // Mantém autenticado offline se já tiver token salvo e usuário tentar abrir
           _authenticated = true;
         }
       }
@@ -65,7 +78,7 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     }
   }
 
-  Future<void> _handleAuthenticated(String url, String token) async {
+  Future<void> _handleAuthenticated(String url, String token, Map<String, dynamic> user) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('server_url', url);
     await prefs.setString('auth_token', token);
@@ -74,7 +87,17 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     if (!mounted) return;
     setState(() {
       _savedUrl = url;
+      _currentUser = user.isNotEmpty ? user : _currentUser;
+      _showOnboarding = (_currentUser['onboarding_completed'] ?? 1) == 0;
       _authenticated = true;
+    });
+  }
+
+  Future<void> _handleUserUpdated(Map<String, dynamic> updated) async {
+    if (!mounted) return;
+    setState(() {
+      _currentUser = updated;
+      _showOnboarding = false;
     });
   }
 
@@ -102,13 +125,45 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     await prefs.remove('auth_token');
     _api.token = null;
     if (mounted) {
-      setState(() => _authenticated = false);
+      setState(() {
+        _authenticated = false;
+        _showOnboarding = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     const seed = Color(0xFF10B981);
+    Widget homeWidget;
+    if (_booting) {
+      homeWidget = const Scaffold(body: Center(child: CircularProgressIndicator()));
+    } else if (!_authenticated) {
+      homeWidget = LoginScreen(
+        api: _api,
+        initialUrl: _savedUrl,
+        skipNetworkBoot: widget.skipAutoRestore,
+        onAuthenticated: _handleAuthenticated,
+      );
+    } else if (_showOnboarding) {
+      homeWidget = OnboardingScreen(
+        api: _api,
+        user: _currentUser,
+        onCompleted: _handleUserUpdated,
+      );
+    } else {
+      homeWidget = HomeShell(
+        api: _api,
+        currentUser: _currentUser,
+        themeMode: _themeMode,
+        onThemeChanged: _handleThemeChanged,
+        onServerUrlChanged: _handleServerUrlChanged,
+        onUserUpdated: _handleUserUpdated,
+        onOpenOnboarding: () => setState(() => _showOnboarding = true),
+        onLogout: _handleLogout,
+      );
+    }
+
     return MaterialApp(
       title: 'Monitor Pessoal',
       debugShowCheckedModeBanner: false,
@@ -121,21 +176,7 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
       ),
-      home: _booting
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : _authenticated
-              ? HomeShell(
-                  api: _api,
-                  themeMode: _themeMode,
-                  onThemeChanged: _handleThemeChanged,
-                  onServerUrlChanged: _handleServerUrlChanged,
-                  onLogout: _handleLogout,
-                )
-              : LoginScreen(
-                  api: _api,
-                  initialUrl: _savedUrl,
-                  onAuthenticated: _handleAuthenticated,
-                ),
+      home: homeWidget,
     );
   }
 }

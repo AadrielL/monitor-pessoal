@@ -3,32 +3,73 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import 'agents_screen.dart';
 import 'chat_screen.dart';
+import 'goals_screen.dart';
 import 'interests_screen.dart';
+import 'profile_screen.dart';
 import 'settings_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   final ApiClient api;
+  final Map<String, dynamic> currentUser;
+  final String scope;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeChanged;
   final Future<void> Function(String newUrl) onServerUrlChanged;
+  final Future<void> Function(Map<String, dynamic> updated) onUserUpdated;
+  final VoidCallback onOpenOnboarding;
+  final VoidCallback onOpenVoice;
   final Future<void> Function() onLogout;
 
   const MoreScreen({
     super.key,
     required this.api,
+    required this.currentUser,
+    required this.scope,
     required this.themeMode,
     required this.onThemeChanged,
     required this.onServerUrlChanged,
+    required this.onUserUpdated,
+    required this.onOpenOnboarding,
+    required this.onOpenVoice,
     required this.onLogout,
   });
 
   @override
   Widget build(BuildContext context) {
+    final nick = (currentUser['nickname'] ?? 'Adriel').toString();
     return Scaffold(
       appBar: AppBar(title: const Text('Mais Recursos')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
         children: [
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF581C87),
+                child: Icon(Icons.flag_outlined, color: Color(0xFFE9D5FF)),
+              ),
+              title: const Text('Objetivos & Sonhos'),
+              subtitle: const Text('Metas pessoais e do casal com aportes e sugestões'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => GoalsScreen(api: api, defaultScope: scope),
+                ),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF0F766E),
+                child: Icon(Icons.mic, color: Color(0xFF99F6E4)),
+              ),
+              title: const Text('Assistente de Voz'),
+              subtitle: const Text('Falar comandos, lançar gastos e navegar no app'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: onOpenVoice,
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const CircleAvatar(
@@ -74,16 +115,41 @@ class MoreScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const CircleAvatar(
+                backgroundColor: Color(0xFF831843),
+                child: Icon(Icons.person_outline, color: Color(0xFFFBCFE8)),
+              ),
+              title: Text('Perfil & Biometria ($nick)'),
+              subtitle: const Text('Trabalho, estudos, rotina e desbloqueio facial/digital'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ProfileScreen(
+                    api: api,
+                    currentUser: currentUser,
+                    onUserUpdated: onUserUpdated,
+                    onOpenOnboarding: () {
+                      Navigator.of(context).pop();
+                      onOpenOnboarding();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
                 backgroundColor: Color(0xFF334155),
                 child: Icon(Icons.settings_outlined, color: Colors.white),
               ),
-              title: const Text('Configurações & WhatsApp Nativo'),
-              subtitle: const Text('Permissão de notificações, IA híbrida, servidor e PIN'),
+              title: const Text('Configurações, WhatsApp & Nubank'),
+              subtitle: const Text('Leitor de bancos/WhatsApp, IA híbrida, servidor e PIN'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => SettingsScreen(
                     api: api,
+                    currentUser: currentUser,
                     themeMode: themeMode,
                     onThemeChanged: onThemeChanged,
                     onServerUrlChanged: onServerUrlChanged,

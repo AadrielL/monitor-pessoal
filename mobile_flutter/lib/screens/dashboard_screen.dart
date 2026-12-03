@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
@@ -5,12 +7,24 @@ import '../widgets/common_widgets.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ApiClient api;
+  final String scope;
+  final String selectedPeriod;
+  final Map<String, dynamic> currentUser;
+  final void Function(String period) onPeriodChanged;
+  final void Function(String newScope) onScopeChanged;
   final void Function(int tabIndex) onNavigateTab;
+  final VoidCallback onOpenGoals;
 
   const DashboardScreen({
     super.key,
     required this.api,
+    required this.scope,
+    required this.selectedPeriod,
+    required this.currentUser,
+    required this.onPeriodChanged,
+    required this.onScopeChanged,
     required this.onNavigateTab,
+    required this.onOpenGoals,
   });
 
   @override
@@ -18,10 +32,18 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  Map<String, dynamic>? _data;
+  DateTime _refDate = DateTime.now();
+  Map<String, dynamic>? _summaryData;
+  Map<String, dynamic>? _periodData;
   bool _loading = true;
   bool _runningAgents = false;
   String? _error;
+
+  String get _refIso {
+    final m = _refDate.month.toString().padLeft(2, '0');
+    final d = _refDate.day.toString().padLeft(2, '0');
+    return '${_refDate.year}-$m-$d';
+  }
 
   @override
   void initState() {
@@ -29,15 +51,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != widget.scope || oldWidget.selectedPeriod != widget.selectedPeriod) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     setState(() {
-      _loading = _data == null;
+      _loading = _periodData == null;
       _error = null;
     });
     try {
-      final res = await widget.api.getDashboard();
+      final sum = await widget.api.getDashboard(scope: widget.scope);
+      final per = await widget.api.getPeriodDashboard(
+        period: widget.selectedPeriod,
+        date: _refIso,
+        scope: widget.scope,
+      );
       if (!mounted) return;
-      setState(() => _data = res);
+      setState(() {
+        _summaryData = sum;
+        _periodData = per;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -46,12 +84,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  void _shiftDate(int dir) {
+    setState(() {
+      if (widget.selectedPeriod == 'daily') {
+        _refDate = _refDate.add(Duration(days: dir));
+      } else if (widget.selectedPeriod == 'weekly') {
+        _refDate = _refDate.add(Duration(days: dir * 7));
+      } else {
+        _refDate = DateTime(_refDate.year, _refDate.month + dir, 1);
+      }
+    });
+    _load();
+  }
+
   Future<void> _runAllAgents() async {
     setState(() => _runningAgents = true);
     try {
       await widget.api.runAgent('all');
       if (!mounted) return;
-      showSnack(context, 'Agentes atualizados e briefing gerado!');
+      showSnack(context, 'Agentes sincronizados e briefing atualizado!');
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -61,22 +112,119 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _openCheckinDialog(Map<String, dynamic>? existing) async {
+    String mood = (existing?['mood'] ?? 'bem').toString();
+    int energy = int.tryParse((existing?['energy'] ?? 4).toString()) ?? 4;
+    final notesCtrl = TextEditingController(
+      text: (existing?['essential_notes'] ?? '').toString(),
+    );
+    final highCtrl = TextEditingController(
+      text: (existing?['highlights'] ?? '').toString(),
+    );
+
+    const moods = ['otimo', 'bem', 'focado', 'cansado', 'estressado'];
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text('Check-in de ${formatBrDate(_refIso)}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Como você está hoje?', style: TextStyle(fontSize: 13)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: moods
+                      .map(
+                        (m) => ChoiceChip(
+                          label: Text(m),
+                          selected: mood == m,
+                          onSelected: (_) => setDlgState(() => mood = m),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 10),
+                Text('Energia: $energy / 5', style: const TextStyle(fontSize: 13)),
+                Slider(
+                  value: energy.toDouble(),
+                  min: 1,
+                  max: 5,
+                  divisions: 4,
+                  onChanged: (v) => setDlgState(() => energy = v.round()),
+                ),
+                TextField(
+                  controller: highCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Destaque do dia',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Notas essenciais',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () async {
+                await widget.api.saveCheckin({
+                  'date': _refIso,
+                  'mood': mood,
+                  'energy': energy,
+                  'highlights': highCtrl.text.trim(),
+                  'essential_notes': notesCtrl.text.trim(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    notesCtrl.dispose();
+    highCtrl.dispose();
+    if (saved == true) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final fin = (_data?['finance'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-    final counts = (_data?['counts'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-    final briefing = _data?['latest_briefing'] as Map<String, dynamic>?;
-    final recentWa = (_data?['recent_whatsapp'] as List<dynamic>?) ?? <dynamic>[];
-    final priorityTasks = (_data?['priority_tasks'] as List<dynamic>?) ?? <dynamic>[];
-
-    final score = int.tryParse((fin['score'] ?? 0).toString()) ?? 0;
-    final healthLabel = (fin['health_label'] ?? 'Sem dados').toString();
+    final nickname = (widget.currentUser['nickname'] ?? 'Adriel').toString();
+    final isCouple = widget.scope == 'couple';
+    final counts = (_summaryData?['counts'] as Map<String, dynamic>?) ?? <String, dynamic>{};
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Monitor Pessoal'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Olá, $nickname', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(
+              isCouple ? 'Modo Casal (em conjunto)' : 'Meu Espaço (individual)',
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary),
+            ),
+          ],
+        ),
         actions: [
+          ActionChip(
+            avatar: Icon(isCouple ? Icons.favorite : Icons.person, size: 15),
+            label: Text(isCouple ? 'Casal' : 'Só Meu', style: const TextStyle(fontSize: 12)),
+            onPressed: () => widget.onScopeChanged(isCouple ? 'personal' : 'couple'),
+          ),
           IconButton(
             onPressed: _runningAgents ? null : _runAllAgents,
             tooltip: 'Atualizar Agentes',
@@ -94,271 +242,517 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onRefresh: _load,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
-            : _error != null && _data == null
+            : _error != null && _periodData == null
                 ? ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
                       EmptyStateCard(
                         icon: Icons.cloud_off,
-                        title: 'Sem conexão com o PC',
+                        title: 'Sem conexão com o servidor',
                         subtitle: _error!,
                       ),
                     ],
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
                     children: [
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Saúde Financeira',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                                  ),
-                                  TagBadge(
-                                    text: '$score/100 · $healthLabel',
-                                    color: scoreColor(score),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              LinearProgressIndicator(
-                                value: score / 100.0,
-                                minHeight: 8,
-                                borderRadius: BorderRadius.circular(8),
-                                color: scoreColor(score),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  _MiniStat(
-                                    label: 'Saldo do mês',
-                                    value: formatBrl(fin['balance'] as num?),
-                                  ),
-                                  _MiniStat(
-                                    label: 'Receitas',
-                                    value: formatBrl(fin['income_paid'] as num?),
-                                  ),
-                                  _MiniStat(
-                                    label: 'Despesas',
-                                    value: formatBrl(fin['expense_paid'] as num?),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'daily', label: Text('Diário')),
+                          ButtonSegment(value: 'weekly', label: Text('Semanal')),
+                          ButtonSegment(value: 'monthly', label: Text('Mensal')),
+                        ],
+                        selected: <String>{widget.selectedPeriod},
+                        onSelectionChanged: (sel) => widget.onPeriodChanged(sel.first),
                       ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(onPressed: () => _shiftDate(-1), icon: const Icon(Icons.chevron_left)),
+                          Text(_periodTitleLabel(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                          IconButton(onPressed: () => _shiftDate(1), icon: const Icon(Icons.chevron_right)),
+                        ],
+                      ),
+                      if (widget.selectedPeriod == 'daily') ..._buildDailyView(),
+                      if (widget.selectedPeriod == 'weekly') ..._buildWeeklyView(),
+                      if (widget.selectedPeriod == 'monthly') ..._buildMonthlyView(),
                       const SizedBox(height: 10),
                       GridView.count(
                         crossAxisCount: 2,
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 1.55,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 1.75,
                         children: [
-                          _KpiCard(
+                          _QuickNavCard(
                             icon: Icons.chat_bubble_outline,
                             title: 'WhatsApp',
                             value: '${counts['whatsapp_pending'] ?? 0} pendentes',
-                            subtitle: '${counts['whatsapp_high'] ?? 0} urgentes',
                             color: const Color(0xFF10B981),
                             onTap: () => widget.onNavigateTab(1),
                           ),
-                          _KpiCard(
-                            icon: Icons.mail_outline,
-                            title: 'E-mails',
-                            value: '${counts['emails_unread'] ?? 0} não lidos',
-                            subtitle: '${counts['emails_financial'] ?? 0} financeiros',
-                            color: const Color(0xFF38BDF8),
-                            onTap: () => widget.onNavigateTab(1),
+                          _QuickNavCard(
+                            icon: Icons.flag_outlined,
+                            title: 'Sonhos & Metas',
+                            value: 'Ver objetivos',
+                            color: const Color(0xFFA855F7),
+                            onTap: widget.onOpenGoals,
                           ),
-                          _KpiCard(
+                          _QuickNavCard(
                             icon: Icons.task_alt,
                             title: 'Agenda',
-                            value: '${counts['tasks_today'] ?? 0} hoje',
-                            subtitle: '${counts['tasks_overdue'] ?? 0} atrasadas',
+                            value: '${counts['tasks_today'] ?? 0} hoje · ${counts['tasks_overdue'] ?? 0} atraso',
                             color: const Color(0xFFF59E0B),
                             onTap: () => widget.onNavigateTab(3),
                           ),
-                          _KpiCard(
+                          _QuickNavCard(
                             icon: Icons.receipt_long_outlined,
-                            title: 'Vencimentos',
-                            value: '${counts['bills_attention'] ?? 0} contas',
-                            subtitle: 'Atraso ou próx. 7d',
-                            color: const Color(0xFFEC4899),
+                            title: 'Contas / Nubank',
+                            value: '${counts['bills_attention'] ?? 0} vencimentos',
+                            color: const Color(0xFF38BDF8),
                             onTap: () => widget.onNavigateTab(2),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Resumo do Dia',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                                  ),
-                                  if (briefing != null)
-                                    Text(
-                                      (briefing['ai_provider'] ?? '').toString(),
-                                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                briefing != null
-                                    ? (briefing['content_md'] ?? '').toString()
-                                    : 'Toque no botão de sincronização acima para rodar seus 6 agentes e gerar seu primeiro briefing.',
-                                style: const TextStyle(fontSize: 13.5, height: 1.45),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (recentWa.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            'Alertas Recentes do WhatsApp',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        ...recentWa.take(3).map((item) {
-                          final m = item as Map<String, dynamic>;
-                          final urg = (m['urgency'] ?? 'media').toString();
-                          return Card(
-                            child: ListTile(
-                              onTap: () => widget.onNavigateTab(1),
-                              leading: CircleAvatar(
-                                backgroundColor: urgencyColor(urg).withAlpha(40),
-                                child: Icon(Icons.message, color: urgencyColor(urg), size: 18),
-                              ),
-                              title: Text(
-                                (m['sender'] ?? 'Contato').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                (m['message'] ?? '').toString(),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: TagBadge(text: urg, color: urgencyColor(urg)),
-                            ),
-                          );
-                        }),
-                      ],
-                      if (priorityTasks.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            'Tarefas Prioritárias',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        ...priorityTasks.take(4).map((item) {
-                          final t = item as Map<String, dynamic>;
-                          return Card(
-                            child: ListTile(
-                              onTap: () => widget.onNavigateTab(3),
-                              leading: Icon(Icons.radio_button_unchecked, color: scheme.primary),
-                              title: Text((t['title'] ?? '').toString()),
-                              subtitle: Text('Prazo: ${formatBrDate(t['due_date']?.toString())}'),
-                            ),
-                          );
-                        }),
-                      ],
                     ],
                   ),
       ),
     );
   }
+
+  String _periodTitleLabel() {
+    if (widget.selectedPeriod == 'daily') {
+      return 'Dia ${formatBrDate(_refIso)}';
+    }
+    if (widget.selectedPeriod == 'weekly') {
+      final ws = (_periodData?['week_start'] ?? _refIso).toString();
+      final we = (_periodData?['week_end'] ?? _refIso).toString();
+      return '${formatBrDate(ws)} — ${formatBrDate(we)}';
+    }
+    return 'Mês ${_refDate.month.toString().padLeft(2, '0')}/${_refDate.year}';
+  }
+
+  List<Widget> _buildDailyView() {
+    final totals = (_periodData?['totals'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final txs = (_periodData?['transactions'] as List<dynamic>?) ?? <dynamic>[];
+    final tasks = (_periodData?['tasks'] as List<dynamic>?) ?? <dynamic>[];
+    final events = (_periodData?['events'] as List<dynamic>?) ?? <dynamic>[];
+    final checkin = _periodData?['checkin'] as Map<String, dynamic>?;
+
+    return [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _StatCell('Entradas', formatBrl(totals['income'] as num?), const Color(0xFF10B981)),
+              _StatCell('Saídas', formatBrl(totals['expense'] as num?), const Color(0xFFEF4444)),
+              _StatCell('Saldo Dia', formatBrl(totals['balance'] as num?), const Color(0xFF38BDF8)),
+            ],
+          ),
+        ),
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.mood, color: Color(0xFFF59E0B)),
+          title: Text(
+            checkin != null
+                ? 'Check-in: ${checkin['mood']} (energia ${checkin['energy']}/5)'
+                : 'Registrar Check-in do Dia',
+          ),
+          subtitle: Text(
+            checkin != null && (checkin['highlights'] ?? '').toString().isNotEmpty
+                ? checkin['highlights'].toString()
+                : 'Toque para anotar como está sendo o seu dia',
+          ),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _openCheckinDialog(checkin),
+        ),
+      ),
+      if (txs.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        const Text('Lançamentos deste dia', style: TextStyle(fontWeight: FontWeight.w600)),
+        ...txs.map((raw) => _TxHistoryTile(tx: raw as Map<String, dynamic>, showAuthor: widget.scope == 'couple')),
+      ] else
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Text('Nenhum lançamento financeiro nesta data.'),
+          ),
+        ),
+      if (tasks.isNotEmpty || events.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        const Text('Tarefas & Datas deste dia', style: TextStyle(fontWeight: FontWeight.w600)),
+        ...tasks.map((raw) {
+          final t = raw as Map<String, dynamic>;
+          return Card(
+            child: ListTile(
+              dense: true,
+              leading: Icon(t['status'] == 'done' ? Icons.check_circle : Icons.radio_button_unchecked, size: 18),
+              title: Text(t['title'].toString()),
+            ),
+          );
+        }),
+        ...events.map((raw) {
+          final e = raw as Map<String, dynamic>;
+          return Card(
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.event, size: 18, color: Color(0xFF38BDF8)),
+              title: Text(e['title'].toString()),
+            ),
+          );
+        }),
+      ],
+    ];
+  }
+
+  List<Widget> _buildWeeklyView() {
+    final totals = (_periodData?['totals'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final days = (_periodData?['days'] as List<dynamic>?) ?? <dynamic>[];
+    final groups = (_periodData?['daily_groups'] as List<dynamic>?) ?? <dynamic>[];
+
+    double maxVal = 1.0;
+    for (final d in days) {
+      final m = d as Map<String, dynamic>;
+      maxVal = math.max(maxVal, (m['expense'] as num?)?.toDouble() ?? 0.0);
+      maxVal = math.max(maxVal, (m['income'] as num?)?.toDouble() ?? 0.0);
+    }
+
+    return [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _StatCell('Entradas', formatBrl(totals['income'] as num?), const Color(0xFF10B981)),
+                  _StatCell('Saídas', formatBrl(totals['expense'] as num?), const Color(0xFFEF4444)),
+                  _StatCell('Média/dia', formatBrl(totals['daily_avg_expense'] as num?), const Color(0xFFF59E0B)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 112,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: days.map((raw) {
+                    final d = raw as Map<String, dynamic>;
+                    final exp = (d['expense'] as num?)?.toDouble() ?? 0.0;
+                    final inc = (d['income'] as num?)?.toDouble() ?? 0.0;
+                    final expH = ((exp / maxVal) * 70).clamp(4.0, 70.0);
+                    final incH = ((inc / maxVal) * 70).clamp(4.0, 70.0);
+                    return Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          final parsed = DateTime.tryParse(d['date'].toString());
+                          if (parsed != null) {
+                            setState(() => _refDate = parsed);
+                            widget.onPeriodChanged('daily');
+                          }
+                        },
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: inc > 0 ? incH : 3,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                Container(
+                                  width: 8,
+                                  height: exp > 0 ? expH : 3,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEF4444),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text((d['label'] ?? '').toString(), style: const TextStyle(fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (groups.isEmpty)
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Text('Nenhum movimento registrado nesta semana.'),
+          ),
+        )
+      else ...[
+        const SizedBox(height: 6),
+        const Text('Histórico da Semana (toque no dia para abrir)', style: TextStyle(fontWeight: FontWeight.w600)),
+        ...groups.map((raw) {
+          final g = raw as Map<String, dynamic>;
+          final dTxs = (g['transactions'] as List<dynamic>?) ?? <dynamic>[];
+          return Card(
+            child: ExpansionTile(
+              title: Text('${g['label']} · ${formatBrDate(g['date']?.toString())}'),
+              subtitle: Text('Saídas: ${formatBrl(g['expense'] as num?)} · Entradas: ${formatBrl(g['income'] as num?)}'),
+              children: dTxs
+                  .map((t) => _TxHistoryTile(tx: t as Map<String, dynamic>, showAuthor: widget.scope == 'couple', embedded: true))
+                  .toList(),
+            ),
+          );
+        }),
+      ],
+    ];
+  }
+
+  List<Widget> _buildMonthlyView() {
+    final fin = (_periodData?['finance_health'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final prev = (_periodData?['prev_month'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final history = (_periodData?['daily_history'] as List<dynamic>?) ?? <dynamic>[];
+    final goals = (_periodData?['goals_summary'] as List<dynamic>?) ?? <dynamic>[];
+    final briefing = _summaryData?['latest_briefing'] as Map<String, dynamic>?;
+    final score = int.tryParse((fin['score'] ?? 0).toString()) ?? 0;
+    final delta = (prev['expense_delta_pct'] as num?)?.toDouble() ?? 0.0;
+
+    return [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Saúde Financeira do Mês', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  TagBadge(text: '$score/100 · ${fin['health_label'] ?? ''}', color: scoreColor(score)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: score / 100.0,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(8),
+                color: scoreColor(score),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _StatCell('Receitas', formatBrl(fin['income_paid'] as num?), const Color(0xFF10B981)),
+                  _StatCell('Despesas', formatBrl(fin['expense_paid'] as num?), const Color(0xFFEF4444)),
+                  _StatCell('Saldo', formatBrl(fin['balance'] as num?), const Color(0xFF38BDF8)),
+                ],
+              ),
+              if (delta != 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Comparativo mês anterior: ${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)}% nas despesas',
+                  style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      if (goals.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Sonhos & Objetivos Ativos', style: TextStyle(fontWeight: FontWeight.w600)),
+                    TextButton(onPressed: widget.onOpenGoals, child: const Text('Ver todos')),
+                  ],
+                ),
+                ...goals.take(3).map((raw) {
+                  final g = raw as Map<String, dynamic>;
+                  final pct = ((g['progress_pct'] as num?)?.toDouble() ?? 0.0) / 100.0;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(g['title'].toString(), style: const TextStyle(fontSize: 13)),
+                            Text('${g['progress_pct']}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(value: pct.clamp(0.0, 1.0), minHeight: 5, borderRadius: BorderRadius.circular(5)),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      ],
+      if (history.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        const Text('Histórico Dia a Dia do Mês (toque para abrir o dia)', style: TextStyle(fontWeight: FontWeight.w600)),
+        ...history.map((raw) {
+          final h = raw as Map<String, dynamic>;
+          return Card(
+            child: ListTile(
+              onTap: () {
+                final parsed = DateTime.tryParse(h['date'].toString());
+                if (parsed != null) {
+                  setState(() => _refDate = parsed);
+                  widget.onPeriodChanged('daily');
+                }
+              },
+              title: Text(formatBrDate(h['date']?.toString()), style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${h['tx_count'] ?? 0} lançamento(s) · Saldo ${formatBrl(h['balance'] as num?)}'),
+              trailing: Text(
+                '-${formatBrl(h['expense'] as num?)}',
+                style: const TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w600),
+              ),
+            ),
+          );
+        }),
+      ],
+      if (briefing != null) ...[
+        const SizedBox(height: 6),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Briefing dos Agentes', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Text((briefing['content_md'] ?? '').toString(), style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
 }
 
-class _MiniStat extends StatelessWidget {
+class _StatCell extends StatelessWidget {
   final String label;
-  final String value;
+  final String val;
+  final Color color;
 
-  const _MiniStat({required this.label, required this.value});
+  const _StatCell(this.label, this.val, this.color);
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+        Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         const SizedBox(height: 2),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(val, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: color)),
       ],
     );
   }
 }
 
-class _KpiCard extends StatelessWidget {
+class _TxHistoryTile extends StatelessWidget {
+  final Map<String, dynamic> tx;
+  final bool showAuthor;
+  final bool embedded;
+
+  const _TxHistoryTile({
+    required this.tx,
+    required this.showAuthor,
+    this.embedded = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isInc = tx['type'] == 'income';
+    final isBank = tx['source'] == 'bank_notification';
+    final author = (tx['author_name'] ?? '').toString();
+    final tile = ListTile(
+      dense: true,
+      leading: Icon(
+        isInc ? Icons.arrow_downward : Icons.arrow_upward,
+        size: 18,
+        color: isInc ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+      ),
+      title: Text((tx['description'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${tx['category']}${isBank ? ' · Auto Banco' : ''}${showAuthor && author.isNotEmpty ? ' · $author' : ''}',
+        style: const TextStyle(fontSize: 11.5),
+      ),
+      trailing: Text(
+        formatBrl(tx['amount'] as num?),
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: isInc ? const Color(0xFF10B981) : null,
+        ),
+      ),
+    );
+    return embedded ? tile : Card(child: tile);
+  }
+}
+
+class _QuickNavCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String value;
-  final String subtitle;
   final Color color;
   final VoidCallback onTap;
 
-  const _KpiCard({
+  const _QuickNavCard({
     required this.icon,
     required this.title,
     required this.value,
-    required this.subtitle,
     required this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 18, color: color),
+                  Icon(icon, size: 17, color: color),
                   const SizedBox(width: 6),
                   Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 ],
               ),
-              Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-              ),
+              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
             ],
           ),
         ),

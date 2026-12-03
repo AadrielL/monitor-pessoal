@@ -8,8 +8,9 @@ import '../widgets/common_widgets.dart';
 
 class FinanceScreen extends StatefulWidget {
   final ApiClient api;
+  final String scope;
 
-  const FinanceScreen({super.key, required this.api});
+  const FinanceScreen({super.key, required this.api, this.scope = 'personal'});
 
   @override
   State<FinanceScreen> createState() => _FinanceScreenState();
@@ -38,11 +39,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant FinanceScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != widget.scope) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final sum = await widget.api.getFinanceSummary(_monthParam);
-      final txs = await widget.api.getTransactions(_monthParam);
+      final sum = await widget.api.getFinanceSummary(_monthParam, scope: widget.scope);
+      final txs = await widget.api.getTransactions(_monthParam, scope: widget.scope);
       if (!mounted) return;
       setState(() {
         _summary = sum;
@@ -87,6 +96,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       final res = await widget.api.importFinanceBytes(
         filename: file.name,
         bytes: bytes,
+        scope: widget.scope,
       );
       if (!mounted) return;
       showSnack(
@@ -102,9 +112,72 @@ class _FinanceScreenState extends State<FinanceScreen> {
     }
   }
 
+  Future<void> _openBankNotifications() async {
+    try {
+      final res = await widget.api.getBankNotifications();
+      final items = (res['items'] as List<dynamic>?) ?? <dynamic>[];
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: SizedBox(
+            height: 420,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Notificações Nubank / Bancos', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await widget.api.testBankNotification(scope: widget.scope);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _load();
+                      },
+                      icon: const Icon(Icons.science_outlined, size: 17),
+                      label: const Text('Simular Nubank'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: items.isEmpty
+                      ? const Center(child: Text('Nenhuma notificação bancária capturada ainda.'))
+                      : ListView.builder(
+                          itemCount: items.length,
+                          itemBuilder: (_, i) {
+                            final it = items[i] as Map<String, dynamic>;
+                            final st = (it['status'] ?? '').toString();
+                            return ListTile(
+                              dense: true,
+                              title: Text('${it['bank_name']} · ${it['title']}'),
+                              subtitle: Text((it['message'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              trailing: TagBadge(
+                                text: st,
+                                color: st == 'recorded' ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showSnack(context, e.toString(), isError: true);
+    }
+  }
+
   Future<void> _openAddSheet() async {
     String type = 'expense';
     String status = 'paid';
+    String txScope = widget.scope;
     String category = 'Alimentação';
     final amountCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -117,6 +190,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       'Saúde',
       'Assinaturas',
       'Lazer',
+      'Passeios & Lazer',
       'Educação',
       'Salário/Renda',
       'Transferência/Pix',
@@ -159,6 +233,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           if (type == 'income') category = 'Salário/Renda';
                         });
                       },
+                    ),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'personal', label: Text('Pessoal')),
+                        ButtonSegment(value: 'couple', label: Text('Casal')),
+                      ],
+                      selected: <String>{txScope},
+                      onSelectionChanged: (s) => setModalState(() => txScope = s.first),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -240,6 +323,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                             '${txDate.year}-${txDate.month.toString().padLeft(2, '0')}-${txDate.day.toString().padLeft(2, '0')}';
                         await widget.api.createTransaction({
                           'type': type,
+                          'scope': txScope,
                           'amount': val,
                           'description': descCtrl.text.trim(),
                           'category': category,
@@ -270,7 +354,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Orçamento: $category'),
+        title: Text('Orçamento (${widget.scope == 'couple' ? 'Casal' : 'Pessoal'}): $category'),
         content: TextField(
           controller: ctrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -285,7 +369,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             onPressed: () async {
               final val = double.tryParse(ctrl.text.trim().replaceAll(',', '.'));
               if (val == null || val < 0) return;
-              await widget.api.upsertBudget(category, val);
+              await widget.api.upsertBudget(category, val, scope: widget.scope);
               if (ctx.mounted) Navigator.pop(ctx, true);
             },
             child: const Text('Salvar'),
@@ -302,11 +386,17 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final sum = _summary ?? <String, dynamic>{};
     final score = int.tryParse((sum['score'] ?? 0).toString()) ?? 0;
     final cats = (sum['categories'] as List<dynamic>?) ?? <dynamic>[];
+    final isCouple = widget.scope == 'couple';
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Saúde Financeira'),
+        title: Text(isCouple ? 'Finanças (Casal)' : 'Finanças (Pessoal)'),
         actions: [
+          IconButton(
+            onPressed: _openBankNotifications,
+            tooltip: 'Notificações Nubank / Bancos',
+            icon: const Icon(Icons.account_balance_outlined),
+          ),
           IconButton(
             onPressed: _importing ? null : _importFile,
             tooltip: 'Importar CSV, Excel ou OFX',
@@ -455,7 +545,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     const EmptyStateCard(
                       icon: Icons.account_balance_wallet_outlined,
                       title: 'Nenhum lançamento neste mês',
-                      subtitle: 'Use o botão Lançar ou importe sua planilha/extrato OFX.',
+                      subtitle: 'Use Lançar, importe sua planilha/OFX ou ative o leitor automático do Nubank.',
                     )
                   else
                     ..._transactions.map((raw) {
@@ -463,6 +553,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       final id = tx['id'] as int;
                       final isIncome = tx['type'] == 'income';
                       final isPending = tx['status'] == 'pending';
+                      final isBank = tx['source'] == 'bank_notification';
+                      final author = (tx['author_name'] ?? '').toString();
 
                       return Card(
                         child: ListTile(
@@ -477,6 +569,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           title: Text(tx['description'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                             '${tx['category']} · ${formatBrDate(tx['date']?.toString())}'
+                            '${isBank ? ' · Auto Banco' : ''}'
+                            '${isCouple && author.isNotEmpty ? ' · $author' : ''}'
                             '${isPending ? ' · Pendente' : ''}',
                           ),
                           trailing: Row(
