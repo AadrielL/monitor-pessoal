@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_client.dart';
 import '../services/notification_bridge.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'permissions_setup_screen.dart';
 
@@ -10,7 +11,9 @@ class SettingsScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic> currentUser;
   final ThemeMode themeMode;
+  final String paletteMode;
   final Future<void> Function(ThemeMode mode) onThemeChanged;
+  final Future<void> Function(String mode)? onPaletteChanged;
   final Future<void> Function(String newUrl) onServerUrlChanged;
   final Future<void> Function() onLogout;
 
@@ -19,7 +22,9 @@ class SettingsScreen extends StatefulWidget {
     required this.api,
     required this.currentUser,
     required this.themeMode,
+    this.paletteMode = 'auto',
     required this.onThemeChanged,
+    this.onPaletteChanged,
     required this.onServerUrlChanged,
     required this.onLogout,
   });
@@ -417,6 +422,29 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           value: widget.themeMode == ThemeMode.dark,
                           onChanged: (dark) => widget.onThemeChanged(dark ? ThemeMode.dark : ThemeMode.light),
                         ),
+                        if (widget.onPaletteChanged != null) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Paleta de Cores Suaves (Azul, Coral, Verde, Rosa & Branco Pérola)',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: paletteChoices
+                                .map(
+                                  (c) => ChoiceChip(
+                                    avatar: CircleAvatar(backgroundColor: c.dotColor, radius: 7),
+                                    label: Text(c.label, style: const TextStyle(fontSize: 11.5)),
+                                    selected: widget.paletteMode == c.key,
+                                    onSelected: (_) => widget.onPaletteChanged?.call(c.key),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         OutlinedButton.icon(
                           onPressed: _changePinDialog,
                           icon: const Icon(Icons.pin_outlined),

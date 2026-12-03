@@ -14,6 +14,7 @@ Bem-vindo à central de documentação do projeto **Monitor Pessoal** (v0.2.0). 
 | [ADR-002: Versionamento e Esteira](adr/ADR-002-versionamento-e-esteira-commits.md) | Regras de commit, hooks Git e automação | Quando o fluxo de commit mudar |
 | [ADR-003: Modo Casal, Bancos, Voz e Biometria](adr/ADR-003-modo-casal-bancos-voz-biometria.md) | Multi-usuário Adriel/Ludmylla, Nubank automático, STT/TTS e BiometricPrompt | Quando evoluir recursos mobile/casal |
 | [ADR-004: Copiloto ReAct, Estimativas e Gráficos](adr/ADR-004-copiloto-react-propostas-e-graficos.md) | Ferramentas ReAct, débitos estimados amarelos, aprovação humana e gráficos | Quando evoluir inteligência/planejamento |
+| [ADR-005: Paleta Suave, Prompt Evolutivo & Auditoria](adr/ADR-005-prompts-adaptativos-contexto-fts5-e-auditoria.md) | 5 cores suaves, banco FTS5/persona e logs de segurança/invasão no back-end | Quando evoluir UX, contexto IA ou segurança |
 | [Templates](templates/ADR_TEMPLATE.md) | Modelos prontos para ADR, Alteração e Sessão de Dev | Ao registrar nova decisão ou sessão |
 
 ## Guias Operacionais

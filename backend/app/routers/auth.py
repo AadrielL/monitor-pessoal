@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..config import get_settings
 from ..db import INITIAL_BUDGETS, get_db, init_db, utc_now_iso
+from ..security_audit import extract_client_ip
 from ..security import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
@@ -122,7 +123,7 @@ def register_profile(body: RegisterProfileRequest) -> dict:
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response) -> dict:
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip, _ = extract_client_ip(request)
     login_rate_limiter.check(client_ip)
 
     user = verify_user_credentials(

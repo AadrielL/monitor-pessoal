@@ -602,4 +602,30 @@ class ApiClient {
       ),
     );
   }
+
+  Future<Map<String, dynamic>> getSecurityOverview({int hours = 24}) {
+    return _send(
+      () => http.get(
+        _uri('/api/security/overview', {'hours': hours.toString()}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getSecurityLogs({String severity = 'all', int limit = 80}) {
+    return _send(
+      () => http.get(
+        _uri('/api/security/logs', {'severity': severity, 'limit': limit.toString()}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getAssistantPersona() {
+    return _send(() => http.get(_uri('/api/assistant/persona'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> deletePersonaTrait(int id) {
+    return _send(() => http.delete(_uri('/api/assistant/persona/$id'), headers: _headers()));
+  }
 }

@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.4.0] - 2026-12-03
+
+### Adicionado
+- **system**: paleta suave 5 cores, prompt evolutivo FTS5 e auditoria de seguranca — *Atender preferencias visuais suaves de cores, evoluir o system prompt com memoria indexada FTS5 e monitorar tentativas de invasao e requisicoes no backend.*
+
+
 ## [0.3.0] - 2026-12-03
 
 ### Adicionado

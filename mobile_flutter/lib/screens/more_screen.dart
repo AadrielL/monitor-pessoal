@@ -6,6 +6,7 @@ import 'chat_screen.dart';
 import 'goals_screen.dart';
 import 'interests_screen.dart';
 import 'profile_screen.dart';
+import 'security_audit_screen.dart';
 import 'settings_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -13,7 +14,9 @@ class MoreScreen extends StatelessWidget {
   final Map<String, dynamic> currentUser;
   final String scope;
   final ThemeMode themeMode;
+  final String paletteMode;
   final Future<void> Function(ThemeMode mode) onThemeChanged;
+  final Future<void> Function(String mode)? onPaletteChanged;
   final Future<void> Function(String newUrl) onServerUrlChanged;
   final Future<void> Function(Map<String, dynamic> updated) onUserUpdated;
   final VoidCallback onOpenOnboarding;
@@ -26,7 +29,9 @@ class MoreScreen extends StatelessWidget {
     required this.currentUser,
     required this.scope,
     required this.themeMode,
+    this.paletteMode = 'auto',
     required this.onThemeChanged,
+    this.onPaletteChanged,
     required this.onServerUrlChanged,
     required this.onUserUpdated,
     required this.onOpenOnboarding,
@@ -139,11 +144,25 @@ class MoreScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const CircleAvatar(
+                backgroundColor: Color(0xFF0F766E),
+                child: Icon(Icons.shield_outlined, color: Color(0xFFCCFBF1)),
+              ),
+              title: const Text('Segurança, Auditoria & Evolução IA'),
+              subtitle: const Text('Logs de acesso, alertas de invasão e perfil evolutivo'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => SecurityAuditScreen(api: api)),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
                 backgroundColor: Color(0xFF334155),
                 child: Icon(Icons.settings_outlined, color: Colors.white),
               ),
-              title: const Text('Configurações, WhatsApp & Nubank'),
-              subtitle: const Text('Leitor de bancos/WhatsApp, IA híbrida, servidor e PIN'),
+              title: const Text('Configurações, Cores, WhatsApp & Nubank'),
+              subtitle: const Text('Paleta 5 cores suaves, notificações, IA híbrida e PIN'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -151,7 +170,9 @@ class MoreScreen extends StatelessWidget {
                     api: api,
                     currentUser: currentUser,
                     themeMode: themeMode,
+                    paletteMode: paletteMode,
                     onThemeChanged: onThemeChanged,
+                    onPaletteChanged: onPaletteChanged,
                     onServerUrlChanged: onServerUrlChanged,
                     onLogout: onLogout,
                   ),

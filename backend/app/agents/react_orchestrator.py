@@ -6,10 +6,18 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any
 
+from ..ai.prompt_engine import (
+    build_adaptive_system_prompt,
+    evolve_user_persona,
+    index_chat_message_fts,
+    index_memory_fts,
+    maybe_roll_conversation_summary,
+)
 from ..ai.router import HybridAIRouter
 from ..db import get_db, utc_now_iso
 from ..services.analytics import build_charts_payload
@@ -384,6 +392,7 @@ def tool_save_memory(
         ),
     )
     row = conn.execute("SELECT * FROM assistant_memories WHERE id = ?", (cur.lastrowid,)).fetchone()
+    index_memory_fts(conn, int(row["id"]), uid, clean_content)
     return dict(row)
 
 
@@ -628,6 +637,7 @@ class ReActOrchestrator:
         db_path: str | Path | None = None,
         ai_router: HybridAIRouter | None = None,
     ) -> dict[str, Any]:
+        t0 = time.perf_counter()
         uid = int(user["id"])
         nickname = str(user.get("nickname") or user.get("full_name") or "você")
         read_scope = scope if scope in {"personal", "couple", "all"} else "personal"
@@ -941,6 +951,25 @@ class ReActOrchestrator:
                     dedup_alerts.append(a)
             alerts = dedup_alerts
 
+            evolve_user_persona(conn, uid, text, write_scope)
+            adaptive_system_prompt = build_adaptive_system_prompt(
+                conn,
+                user,
+                scope=eff_scope,
+                agent_role="copilot",
+                query=text,
+            )
+
+        intent_label = (
+            "update_estimate"
+            if is_update_estimate
+            else (
+                "debt_event"
+                if is_debt_event
+                else ("aval_request" if is_aval_request else "open_query")
+            )
+        )
+
         # Síntese final com IA Híbrida (Ollama para privado / Hybrid para geral) usando dados reais do Python
         privacy_route = (
             "private"
@@ -965,12 +994,7 @@ class ReActOrchestrator:
 
         ai_res = await router.generate(
             prompt=f"{context_summary}\n\nMensagem do usuário ({nickname}): {text}",
-            system_prompt=(
-                f"Você é o copiloto financeiro pessoal de {nickname}. Responda em PT-BR claro, acolhedor e objetivo (3 a 6 frases). "
-                "NUNCA invente valores: use somente os números observados acima. "
-                "Se houver proposta pendente, explique que ela aguarda confirmação no cartão. "
-                "Se houver débito estimado em amarelo, alerte e pergunte se já sabe o valor real para atualizar."
-            ),
+            system_prompt=adaptive_system_prompt,
             privacy=privacy_route,
             max_tokens=420,
         )
@@ -987,15 +1011,38 @@ class ReActOrchestrator:
                 aval=aval,
             )
 
+        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        meta_json = json.dumps(
+            {
+                "thought_steps": [s.get("tool") for s in thought_steps],
+                "alerts_count": len(alerts),
+                "proposals_count": len(proposals),
+            },
+            ensure_ascii=False,
+        )
+
         with get_db(db_path) as conn:
-            conn.execute(
-                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'user', ?, 'react', ?)",
-                (uid, eff_scope, text, now_iso),
+            u_cur = conn.execute(
+                """
+                INSERT INTO chat_messages
+                    (user_id, scope, role, content, ai_provider, metadata_json, intent, privacy_route, latency_ms, created_at)
+                VALUES (?, ?, 'user', ?, 'react', '{}', ?, ?, ?, ?)
+                """,
+                (uid, eff_scope, text, intent_label, privacy_route, latency_ms, now_iso),
             )
-            conn.execute(
-                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
-                (uid, eff_scope, reply, provider, now_iso),
+            a_cur = conn.execute(
+                """
+                INSERT INTO chat_messages
+                    (user_id, scope, role, content, ai_provider, metadata_json, intent, privacy_route, latency_ms, created_at)
+                VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (uid, eff_scope, reply, provider, meta_json, intent_label, privacy_route, latency_ms, now_iso),
             )
+            if u_cur.lastrowid:
+                index_chat_message_fts(conn, int(u_cur.lastrowid), uid, text)
+            if a_cur.lastrowid:
+                index_chat_message_fts(conn, int(a_cur.lastrowid), uid, reply)
+            maybe_roll_conversation_summary(conn, uid, write_scope)
 
         return {
             "ok": True,

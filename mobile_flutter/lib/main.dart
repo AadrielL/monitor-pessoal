@@ -7,6 +7,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/permissions_setup_screen.dart';
 import 'services/api_client.dart';
 import 'services/notification_bridge.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +30,9 @@ class MonitorPessoalApp extends StatefulWidget {
 
 class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
   final ApiClient _api = ApiClient(baseUrl: 'http://192.168.0.10:8765');
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.light;
+  String _paletteMode = 'auto';
+  int _activeTab = 0;
   bool _booting = true;
   bool _permissionsWizardDone = false;
   bool _authenticated = false;
@@ -60,7 +63,8 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
       final prefs = await SharedPreferences.getInstance();
       final url = prefs.getString('server_url') ?? '';
       final token = prefs.getString('auth_token') ?? '';
-      final isLight = prefs.getBool('light_theme') ?? false;
+      final isLight = prefs.getBool('light_theme') ?? true;
+      _paletteMode = prefs.getString('theme_palette') ?? 'auto';
       _permissionsWizardDone = prefs.getBool('permissions_wizard_done') ?? false;
 
       _themeMode = isLight ? ThemeMode.light : ThemeMode.dark;
@@ -188,6 +192,14 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     }
   }
 
+  Future<void> _handlePaletteChanged(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('theme_palette', mode);
+    if (mounted) {
+      setState(() => _paletteMode = mode);
+    }
+  }
+
   Future<void> _handleLogout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -196,13 +208,14 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
       setState(() {
         _authenticated = false;
         _showOnboarding = false;
+        _activeTab = 0;
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF10B981);
+    final activePaletteKey = resolvePaletteKey(_paletteMode, _activeTab);
     Widget homeWidget;
     if (_booting) {
       homeWidget = const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -229,7 +242,10 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
         api: _api,
         currentUser: _currentUser,
         themeMode: _themeMode,
+        paletteMode: _paletteMode,
         onThemeChanged: _handleThemeChanged,
+        onPaletteChanged: _handlePaletteChanged,
+        onTabChanged: (tab) => setState(() => _activeTab = tab),
         onServerUrlChanged: _handleServerUrlChanged,
         onUserUpdated: _handleUserUpdated,
         onOpenOnboarding: () => setState(() => _showOnboarding = true),
@@ -241,14 +257,10 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
       title: 'Monitor Pessoal',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.light),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
-      ),
+      themeAnimationDuration: const Duration(milliseconds: 520),
+      themeAnimationCurve: Curves.easeInOutCubic,
+      theme: buildSoftTheme(activePaletteKey, Brightness.light),
+      darkTheme: buildSoftTheme(activePaletteKey, Brightness.dark),
       home: homeWidget,
     );
   }

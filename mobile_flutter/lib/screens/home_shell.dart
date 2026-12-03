@@ -17,7 +17,10 @@ class HomeShell extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic> currentUser;
   final ThemeMode themeMode;
+  final String paletteMode;
   final Future<void> Function(ThemeMode mode) onThemeChanged;
+  final Future<void> Function(String mode)? onPaletteChanged;
+  final void Function(int tab)? onTabChanged;
   final Future<void> Function(String newUrl) onServerUrlChanged;
   final Future<void> Function(Map<String, dynamic> updated) onUserUpdated;
   final VoidCallback onOpenOnboarding;
@@ -28,7 +31,10 @@ class HomeShell extends StatefulWidget {
     required this.api,
     required this.currentUser,
     required this.themeMode,
+    this.paletteMode = 'auto',
     required this.onThemeChanged,
+    this.onPaletteChanged,
+    this.onTabChanged,
     required this.onServerUrlChanged,
     required this.onUserUpdated,
     required this.onOpenOnboarding,
@@ -53,6 +59,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _goToTab(int tab) {
     setState(() => _index = tab);
+    widget.onTabChanged?.call(tab);
   }
 
   void _setScope(String newScope) {
@@ -90,7 +97,9 @@ class _HomeShellState extends State<HomeShell> {
           api: widget.api,
           currentUser: widget.currentUser,
           themeMode: widget.themeMode,
+          paletteMode: widget.paletteMode,
           onThemeChanged: widget.onThemeChanged,
+          onPaletteChanged: widget.onPaletteChanged,
           onServerUrlChanged: widget.onServerUrlChanged,
           onLogout: widget.onLogout,
         ),
@@ -186,7 +195,9 @@ class _HomeShellState extends State<HomeShell> {
         currentUser: widget.currentUser,
         scope: _scope,
         themeMode: widget.themeMode,
+        paletteMode: widget.paletteMode,
         onThemeChanged: widget.onThemeChanged,
+        onPaletteChanged: widget.onPaletteChanged,
         onServerUrlChanged: widget.onServerUrlChanged,
         onUserUpdated: widget.onUserUpdated,
         onOpenOnboarding: widget.onOpenOnboarding,

@@ -267,8 +267,53 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     role TEXT NOT NULL,
     content TEXT NOT NULL,
     ai_provider TEXT NOT NULL DEFAULT 'local-rules',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    intent TEXT NOT NULL DEFAULT '',
+    privacy_route TEXT NOT NULL DEFAULT 'private',
+    latency_ms INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS user_persona_traits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    trait_key TEXT NOT NULL,
+    trait_value TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 0.7,
+    evidence_count INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT 'conversation',
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, trait_key)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_summaries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal',
+    period_label TEXT NOT NULL DEFAULT '',
+    summary_text TEXT NOT NULL,
+    topics_json TEXT NOT NULL DEFAULT '[]',
+    message_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS security_audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'info' CHECK(severity IN ('info', 'warning', 'critical')),
+    client_ip TEXT NOT NULL DEFAULT '',
+    forwarded_for TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    status_code INTEGER NOT NULL DEFAULT 200,
+    user_slug TEXT NOT NULL DEFAULT '',
+    details_json TEXT NOT NULL DEFAULT '{}',
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_severity_time ON security_audit_logs(severity, created_at);
+CREATE INDEX IF NOT EXISTS idx_security_ip_time ON security_audit_logs(client_ip, created_at);
 
 CREATE TABLE IF NOT EXISTS assistant_proposals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -436,6 +481,25 @@ def _migrate_v03(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v04(conn: sqlite3.Connection) -> None:
+    """Migra bancos existentes para v0.4.0 (persona adaptativa, contexto FTS5 e logs de segurança)."""
+    _ensure_column(conn, "chat_messages", "metadata_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(conn, "chat_messages", "intent", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "chat_messages", "privacy_route", "TEXT NOT NULL DEFAULT 'private'")
+    _ensure_column(conn, "chat_messages", "latency_ms", "INTEGER NOT NULL DEFAULT 0")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_user_id ON chat_messages(user_id, id)")
+
+    try:
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS chat_messages_fts USING fts5(content, user_id UNINDEXED, msg_id UNINDEXED)"
+        )
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(content, user_id UNINDEXED, mem_id UNINDEXED)"
+        )
+    except sqlite3.OperationalError:
+        pass
+
+
 @contextmanager
 def get_db(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
     path = resolve_db_path(db_path)
@@ -462,6 +526,7 @@ def init_db(db_path: str | Path | None = None) -> Path:
         conn.executescript(SCHEMA_SQL)
         _migrate_v02(conn)
         _migrate_v03(conn)
+        _migrate_v04(conn)
         now = utc_now_iso()
 
         seeded_v1 = conn.execute(

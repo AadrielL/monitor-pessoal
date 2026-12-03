@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monitor_pessoal/main.dart';
+import 'package:monitor_pessoal/theme/app_theme.dart';
 import 'package:monitor_pessoal/widgets/copilot_widgets.dart';
 import 'package:monitor_pessoal/widgets/finance_charts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,5 +110,31 @@ void main() {
     expect(find.text('Fluxo dos Últimos 6 Meses'), findsOneWidget);
     expect(find.text('Ritmo Acumulado de Gastos no Mês'), findsOneWidget);
     expect(find.text('ESTIMADO · ATUALIZAR'), findsOneWidget);
+  });
+
+  testWidgets('Transita entre as 5 cores suaves e gera temas claro/escuro validos', (WidgetTester tester) async {
+    final tabKeys = <String>[
+      resolvePaletteKey('auto', 0),
+      resolvePaletteKey('auto', 1),
+      resolvePaletteKey('auto', 2),
+      resolvePaletteKey('auto', 3),
+      resolvePaletteKey('auto', 4),
+    ];
+    expect(tabKeys, ['verde', 'azul', 'coral', 'rosa', 'branco']);
+
+    for (final key in tabKeys) {
+      final light = buildSoftTheme(key, Brightness.light);
+      final dark = buildSoftTheme(key, Brightness.dark);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: light,
+          darkTheme: dark,
+          home: Scaffold(
+            body: Center(child: Text('Paleta $key')),
+          ),
+        ),
+      );
+      expect(find.text('Paleta $key'), findsOneWidget);
+    }
   });
 }

@@ -382,3 +382,31 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/test/widget_test.dart`
 
 ---
+
+## [2026-12-03 14:05] `v0.4.0` — `feat(system): paleta suave 5 cores, prompt evolutivo FTS5 e auditoria de seguranca`
+
+- **Por quê:** Atender preferencias visuais suaves de cores, evoluir o system prompt com memoria indexada FTS5 e monitorar tentativas de invasao e requisicoes no backend.
+- **Como foi feito:** Cria app_theme.dart com transicao nas 5 cores suaves, prompt_engine.py com user_persona_traits/FTS5, security_audit.py com middleware global e tela de auditoria no Flutter.
+- **Impacto / Verificação:** 19 arquivo(s) | pytest backend passou (23 passed, 1 warning in 14.06s)
+- **Arquivos (19):**
+  - `README.md`
+  - `backend/app/agents/react_orchestrator.py`
+  - `backend/app/ai/prompt_engine.py`
+  - `backend/app/db.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/auth.py`
+  - `backend/app/routers/security.py`
+  - `backend/app/security_audit.py`
+  - `backend/tests/test_v04_persona_and_security.py`
+  - `docs/README.md`
+  - `docs/adr/ADR-005-prompts-adaptativos-contexto-fts5-e-auditoria.md`
+  - `mobile_flutter/lib/main.dart`
+  - `mobile_flutter/lib/screens/home_shell.dart`
+  - `mobile_flutter/lib/screens/more_screen.dart`
+  - `mobile_flutter/lib/screens/security_audit_screen.dart`
+  - `mobile_flutter/lib/screens/settings_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/theme/app_theme.dart`
+  - `mobile_flutter/test/widget_test.dart`
+
+---

@@ -1,4 +1,4 @@
-# Monitor Pessoal Multi-Agente (v0.3.0)
+# Monitor Pessoal Multi-Agente (v0.4.0)
 
 Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no seu PC Windows com aplicativo nativo **Flutter Android** (compatível do **Moto E7** ao **Redmi** e **Samsung**), **IA Híbrida** (**Ollama local** para privacidade + **Gemini API** para sínteses) e agentes autônomos integrados.
 
@@ -32,6 +32,7 @@ Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no 
 - [Padrão de Documentação e ADRs](docs/padroes/PADRAO_DOCUMENTACAO.md)
 - [Registro Histórico de Mudanças](docs/historico/REGISTRO_MUDANCAS.md)
 - [ADR-004: Copiloto ReAct, Estimativas e Gráficos](docs/adr/ADR-004-copiloto-react-propostas-e-graficos.md)
+- [ADR-005: Paleta Suave, Prompt Evolutivo & Auditoria](docs/adr/ADR-005-prompts-adaptativos-contexto-fts5-e-auditoria.md)
 - [Changelog SemVer](CHANGELOG.md)
 
 Para registrar alterações usando a esteira automatizada:

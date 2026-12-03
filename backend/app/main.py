@@ -6,16 +6,19 @@ import asyncio
 import contextlib
 import os
 import socket
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
 from .agents.orchestrator import OrchestratorAgent
 from .config import get_settings
 from .db import init_db
-from .routers import agenda, agents, assistant, auth, dashboard, finance, goals, inbox, interests, users, voice
+from .routers import agenda, agents, assistant, auth, dashboard, finance, goals, inbox, interests, security, users, voice
+from .security import decode_session_token, extract_session_token
+from .security_audit import detect_suspicious_request, extract_client_ip, record_security_event
 from .version import APP_VERSION
 
 
@@ -83,7 +86,101 @@ app.include_router(agenda.router)
 app.include_router(interests.router)
 app.include_router(agents.router)
 app.include_router(assistant.router)
+app.include_router(security.router)
 app.include_router(voice.router)
+
+
+@app.middleware("http")
+async def security_audit_middleware(request: Request, call_next):
+    t0 = time.perf_counter()
+    client_ip, forwarded_for = extract_client_ip(request)
+    ua = request.headers.get("user-agent", "")[:200]
+    path = request.url.path
+    query = request.url.query
+    suspect_reason = detect_suspicious_request(path, query, ua)
+
+    user_slug = ""
+    try:
+        settings = get_settings()
+        tok = extract_session_token(request)
+        payload = decode_session_token(tok, settings.app_secret_key)
+        if payload and payload.get("sub"):
+            user_slug = str(payload["sub"])
+    except Exception:
+        pass
+
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        record_security_event(
+            event_type="suspicious_probe" if suspect_reason else "server_error",
+            severity="critical" if suspect_reason else "warning",
+            client_ip=client_ip,
+            forwarded_for=forwarded_for,
+            user_agent=ua,
+            method=request.method,
+            path=path,
+            status_code=500,
+            user_slug=user_slug,
+            details={"reason": suspect_reason or str(exc)[:180]},
+            latency_ms=latency_ms,
+        )
+        raise
+
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+
+    latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+    status_code = response.status_code
+
+    event_type: str | None = None
+    severity = "info"
+    details: dict = {}
+
+    if suspect_reason:
+        event_type = "suspicious_probe"
+        severity = "critical"
+        details = {"reason": suspect_reason, "query": query[:120]}
+    elif status_code == 429:
+        event_type = "auth_rate_limited"
+        severity = "critical"
+    elif status_code in (401, 403):
+        if "/api/webhooks/" in path:
+            event_type = "invalid_webhook_token"
+            severity = "critical"
+        elif path == "/api/auth/login":
+            event_type = "auth_login_failed"
+            severity = "warning"
+        else:
+            event_type = "unauthorized_access"
+            severity = "warning"
+    elif status_code >= 500:
+        event_type = "server_error"
+        severity = "warning"
+    elif path == "/api/auth/login" and request.method == "POST" and status_code == 200:
+        event_type = "auth_login_success"
+        severity = "info"
+    elif request.method in {"POST", "PUT", "PATCH", "DELETE"} and not path.startswith("/api/webhooks/"):
+        event_type = "api_mutation"
+        severity = "info"
+
+    if event_type is not None:
+        record_security_event(
+            event_type=event_type,
+            severity=severity,
+            client_ip=client_ip,
+            forwarded_for=forwarded_for,
+            user_agent=ua,
+            method=request.method,
+            path=path,
+            status_code=status_code,
+            user_slug=user_slug,
+            details=details,
+            latency_ms=latency_ms,
+        )
+
+    return response
 
 
 @app.get("/health")
