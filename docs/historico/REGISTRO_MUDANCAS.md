@@ -50,3 +50,29 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `backend/app/services/importers.py`
 
 ---
+
+## [2026-12-02 23:14] `v0.1.0` — `feat(backend): implementar 6 agentes, orquestrador IA e API REST completa`
+
+- **Por quê:** Orquestrar triagem de emails, WhatsApp, saude financeira, agenda e interesses com endpoints seguros para o app Flutter
+- **Como foi feito:** Criados BaseAgent, EmailAgent, WhatsAppAgent, FinanceAgent, TasksCalendarAgent, InterestsAgent, OrchestratorAgent e rotas FastAPI
+- **Impacto / Verificação:** 17 arquivo(s) | checagens puladas (--skip-checks)
+- **Arquivos (17):**
+  - `backend/app/agents/__init__.py`
+  - `backend/app/agents/base.py`
+  - `backend/app/agents/email_agent.py`
+  - `backend/app/agents/finance_agent.py`
+  - `backend/app/agents/interests_agent.py`
+  - `backend/app/agents/orchestrator.py`
+  - `backend/app/agents/tasks_agent.py`
+  - `backend/app/agents/whatsapp_agent.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/__init__.py`
+  - `backend/app/routers/agenda.py`
+  - `backend/app/routers/agents.py`
+  - `backend/app/routers/auth.py`
+  - `backend/app/routers/dashboard.py`
+  - `backend/app/routers/finance.py`
+  - `backend/app/routers/inbox.py`
+  - `backend/app/routers/interests.py`
+
+---
