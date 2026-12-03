@@ -1,0 +1,369 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const ApiException(this.message, [this.statusCode]);
+
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  String baseUrl;
+  String? token;
+
+  ApiClient({required this.baseUrl, this.token});
+
+  String get cleanBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+
+  Map<String, String> _headers({bool jsonBody = false}) {
+    final map = <String, String>{};
+    if (jsonBody) {
+      map['Content-Type'] = 'application/json; charset=utf-8';
+    }
+    final tok = token;
+    if (tok != null && tok.isNotEmpty) {
+      map['Authorization'] = 'Bearer $tok';
+    }
+    return map;
+  }
+
+  Uri _uri(String path, [Map<String, String>? query]) {
+    final normalized = path.startsWith('/') ? path : '/$path';
+    final parsed = Uri.parse('$cleanBaseUrl$normalized');
+    if (query == null || query.isEmpty) return parsed;
+    return parsed.replace(queryParameters: query);
+  }
+
+  Future<Map<String, dynamic>> _send(
+    Future<http.Response> Function() requestFn,
+  ) async {
+    try {
+      final resp = await requestFn().timeout(const Duration(seconds: 25));
+      final raw = utf8.decode(resp.bodyBytes);
+      Map<String, dynamic> data = <String, dynamic>{};
+      if (raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          data = decoded;
+        }
+      }
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return data;
+      }
+      final detail = data['detail']?.toString() ?? 'Erro HTTP ${resp.statusCode}';
+      throw ApiException(detail, resp.statusCode);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('Tempo limite esgotado. Verifique se o PC está ligado.');
+    } on SocketException {
+      throw const ApiException('Não foi possível conectar ao servidor do PC.');
+    } catch (e) {
+      throw ApiException('Erro de comunicação: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>> checkHealth() {
+    return _send(() => http.get(_uri('/health')));
+  }
+
+  Future<Map<String, dynamic>> login(String pin) async {
+    final res = await _send(
+      () => http.post(
+        _uri('/api/auth/login'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'pin': pin}),
+      ),
+    );
+    final newToken = res['token']?.toString();
+    if (newToken != null && newToken.isNotEmpty) {
+      token = newToken;
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>> getMe() {
+    return _send(() => http.get(_uri('/api/auth/me'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> changePin(String currentPin, String newPin) {
+    return _send(
+      () => http.post(
+        _uri('/api/auth/change-pin'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'current_pin': currentPin, 'new_pin': newPin}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getDashboard() {
+    return _send(() => http.get(_uri('/api/dashboard'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> generateBriefing() {
+    return _send(
+      () => http.post(_uri('/api/briefing/generate'), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> getWhatsApp({String resolved = '0'}) {
+    return _send(
+      () => http.get(
+        _uri('/api/whatsapp', {'resolved': resolved}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> updateWhatsApp(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/whatsapp/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> sendTestWhatsApp() {
+    return _send(
+      () => http.post(
+        _uri('/api/whatsapp/test'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({
+          'sender': 'Teste pelo Celular',
+          'message': 'Oi! Consegue verificar o Pix de R\$ 45,00 hoje?',
+        }),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getEmails({String unread = 'all'}) {
+    final q = unread == 'all' ? null : {'unread': unread};
+    return _send(() => http.get(_uri('/api/emails', q), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> updateEmail(int id, {required int isRead}) {
+    return _send(
+      () => http.patch(
+        _uri('/api/emails/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'is_read': isRead}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> syncEmails() {
+    return _send(() => http.post(_uri('/api/emails/sync'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getFinanceSummary(String month) {
+    return _send(
+      () => http.get(_uri('/api/finance/summary', {'month': month}), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> getTransactions(String month) {
+    return _send(
+      () => http.get(
+        _uri('/api/finance/transactions', {'month': month, 'limit': '120'}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> createTransaction(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/finance/transactions'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> updateTransaction(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/finance/transactions/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteTransaction(int id) {
+    return _send(
+      () => http.delete(_uri('/api/finance/transactions/$id'), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> upsertBudget(String category, double monthlyLimit) {
+    return _send(
+      () => http.put(
+        _uri('/api/finance/budgets'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'category': category, 'monthly_limit': monthlyLimit}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> importFinanceBytes({
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    try {
+      final req = http.MultipartRequest('POST', _uri('/api/finance/import'));
+      final tok = token;
+      if (tok != null && tok.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $tok';
+      }
+      req.files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+      final streamed = await req.send().timeout(const Duration(seconds: 35));
+      final resp = await http.Response.fromStream(streamed);
+      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return data;
+      }
+      throw ApiException(data['detail']?.toString() ?? 'Falha na importação', resp.statusCode);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Erro ao enviar arquivo: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>> getTasks({String statusFilter = 'open'}) {
+    return _send(
+      () => http.get(_uri('/api/tasks', {'status_filter': statusFilter}), headers: _headers()),
+    );
+  }
+
+  Future<Map<String, dynamic>> createTask(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/tasks'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> updateTask(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/tasks/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteTask(int id) {
+    return _send(() => http.delete(_uri('/api/tasks/$id'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getEvents() {
+    return _send(() => http.get(_uri('/api/events'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> createEvent(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/events'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteEvent(int id) {
+    return _send(() => http.delete(_uri('/api/events/$id'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getInterestItems({String topic = 'all', bool savedOnly = false}) {
+    final q = <String, String>{};
+    if (topic != 'all') q['topic'] = topic;
+    if (savedOnly) q['saved'] = '1';
+    return _send(() => http.get(_uri('/api/interests/items', q), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> updateInterestItem(int id, Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/interests/items/$id'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getInterestSources() {
+    return _send(() => http.get(_uri('/api/interests/sources'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> createInterestSource(Map<String, dynamic> body) {
+    return _send(
+      () => http.post(
+        _uri('/api/interests/sources'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteInterestSource(int id) {
+    return _send(() => http.delete(_uri('/api/interests/sources/$id'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> syncInterests() {
+    return _send(() => http.post(_uri('/api/interests/sync'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getAgents() {
+    return _send(() => http.get(_uri('/api/agents'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> runAgent(String name) {
+    return _send(() => http.post(_uri('/api/agents/run/$name'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getChatHistory() {
+    return _send(() => http.get(_uri('/api/assistant/chat'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> sendChatMessage(String message) {
+    return _send(
+      () => http.post(
+        _uri('/api/assistant/chat'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'message': message}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> clearChatHistory() {
+    return _send(() => http.delete(_uri('/api/assistant/chat'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getSystemStatus() {
+    return _send(() => http.get(_uri('/api/system/status'), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> updateSystemSettings(Map<String, dynamic> body) {
+    return _send(
+      () => http.patch(
+        _uri('/api/system/settings'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(body),
+      ),
+    );
+  }
+}

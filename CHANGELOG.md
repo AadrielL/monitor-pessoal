@@ -17,6 +17,7 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 - **backend**: estruturar nucleo FastAPI, SQLite WAL e autenticacao dupla — *Criar base segura e leve em Python 3.11 com persistencia SQLite e suporte simultaneo a Bearer Token (Flutter) e Cookie*
 - **backend**: adicionar roteador de IA hibrida e servicos IMAP, CSV/XLSX/OFX e RSS — *Conectar provedores Ollama e Gemini com privacidade e suportar leitura de emails, planilhas/extratos e feeds*
 - **backend**: implementar 6 agentes, orquestrador IA e API REST completa — *Orquestrar triagem de emails, WhatsApp, saude financeira, agenda e interesses com endpoints seguros para o app Flutter*
+- **flutter**: criar aplicativo Android completo com leitor nativo de WhatsApp — *Entregar interface mobile usual do Moto E7 ao Redmi com captura direta de notificacoes sem depender de MacroDroid*
 ### Manutenção e Governança
 - **governanca**: inicializar padrao de versionamento, documentacao e esteira de commits — *Estabelecer regras claras de SemVer, ADRs, historico rastreavel e automacao de commits antes de escrever codigo*
 ### Documentação

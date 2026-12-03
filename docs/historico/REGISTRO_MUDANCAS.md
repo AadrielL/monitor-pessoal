@@ -88,3 +88,38 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `backend/tests/test_importers.py`
 
 ---
+
+## [2026-12-02 23:20] `v0.1.0` — `feat(flutter): criar aplicativo Android completo com leitor nativo de WhatsApp`
+
+- **Por quê:** Entregar interface mobile usual do Moto E7 ao Redmi com captura direta de notificacoes sem depender de MacroDroid
+- **Como foi feito:** Criado projeto Flutter Material 3 em mobile_flutter/ com 8 telas, cliente REST, MethodChannel e WhatsAppNotificationListener em Kotlin
+- **Impacto / Verificação:** 34 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (34):**
+  - `mobile_flutter/analysis_options.yaml`
+  - `mobile_flutter/android/app/build.gradle`
+  - `mobile_flutter/android/app/src/main/AndroidManifest.xml`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/MainActivity.kt`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/WhatsAppNotificationListener.kt`
+  - `mobile_flutter/android/app/src/main/res/drawable/launch_background.xml`
+  - `mobile_flutter/android/app/src/main/res/mipmap-hdpi/ic_launcher.png`
+  - `mobile_flutter/android/app/src/main/res/mipmap-mdpi/ic_launcher.png`
+  - `mobile_flutter/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png`
+  - `mobile_flutter/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png`
+  - `mobile_flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`
+  - `mobile_flutter/android/app/src/main/res/values-night/styles.xml`
+  - `mobile_flutter/android/app/src/main/res/values/styles.xml`
+  - `mobile_flutter/android/build.gradle`
+  - `mobile_flutter/android/gradle.properties`
+  - `mobile_flutter/android/gradle/wrapper/gradle-wrapper.properties`
+  - `mobile_flutter/android/settings.gradle`
+  - `mobile_flutter/lib/main.dart`
+  - `mobile_flutter/lib/screens/agenda_screen.dart`
+  - `mobile_flutter/lib/screens/agents_screen.dart`
+  - `mobile_flutter/lib/screens/chat_screen.dart`
+  - `mobile_flutter/lib/screens/dashboard_screen.dart`
+  - `mobile_flutter/lib/screens/finance_screen.dart`
+  - `mobile_flutter/lib/screens/home_shell.dart`
+  - `mobile_flutter/lib/screens/inbox_screen.dart`
+  - *... e mais 9 arquivo(s)*
+
+---
