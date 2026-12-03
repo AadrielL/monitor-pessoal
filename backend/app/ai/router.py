@@ -63,10 +63,11 @@ class HybridAIRouter:
         if not settings.gemini_api_key:
             return None, "GEMINI_API_KEY não configurada"
 
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.gemini_model}:generateContent"
-        )
+        candidates_models: list[str] = []
+        for candidate in (settings.gemini_model, "gemini-3.5-flash", "gemini-3.5-flash-lite"):
+            if candidate and candidate not in candidates_models:
+                candidates_models.append(candidate)
+
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -75,25 +76,39 @@ class HybridAIRouter:
                 "maxOutputTokens": max_tokens,
             },
         }
-        try:
-            async with httpx.AsyncClient(timeout=25.0) as client:
-                resp = await client.post(
-                    url,
-                    params={"key": settings.gemini_api_key},
-                    json=payload,
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": settings.gemini_api_key,
+        }
+        last_error: str | None = None
+
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            for model_name in candidates_models:
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model_name}:generateContent"
                 )
-                resp.raise_for_status()
-                data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                return None, "Gemini não retornou candidatos"
-            parts = ((candidates[0].get("content") or {}).get("parts") or [])
-            text = "".join(str(p.get("text", "")) for p in parts).strip()
-            if not text:
-                return None, "Gemini retornou texto vazio"
-            return text, None
-        except Exception as exc:
-            return None, f"Gemini indisponível: {exc}"
+                try:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code in {429, 503, 404}:
+                        last_error = f"{model_name}: HTTP {resp.status_code}"
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    candidates = data.get("candidates") or []
+                    if not candidates:
+                        last_error = f"{model_name}: sem candidatos"
+                        continue
+                    parts = ((candidates[0].get("content") or {}).get("parts") or [])
+                    text = "".join(str(p.get("text", "")) for p in parts).strip()
+                    if not text:
+                        last_error = f"{model_name}: texto vazio"
+                        continue
+                    return text, None
+                except Exception as exc:
+                    last_error = f"{model_name}: {exc}"
+
+        return None, f"Gemini indisponível: {last_error or 'erro desconhecido'}"
 
     async def generate(
         self,

@@ -262,3 +262,17 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `docs/guias/CONFIGURACAO_VARIAVEIS.md`
 
 ---
+
+## [2026-12-03 11:40] `v0.2.1` — `feat(backend): suportar Gemini 3.8 Flash e subdominio monitor.viaamoris.com.br`
+
+- **Por quê:** Atender o modelo gemini-3.8-flash com header x-goog-api-key, resiliencia contra 503 e preservar o site atual em viaamoris.com.br
+- **Como foi feito:** Atualizados config.py, .env.example, router.py (fallback 3.5-flash/lite), voice.py e deploy/vps/Caddyfile para monitor.viaamoris.com.br
+- **Impacto / Verificação:** 5 arquivo(s) | pytest backend passou (18 passed, 1 warning in 6.81s)
+- **Arquivos (5):**
+  - `backend/.env.example`
+  - `backend/app/ai/router.py`
+  - `backend/app/config.py`
+  - `backend/app/routers/voice.py`
+  - `deploy/vps/Caddyfile`
+
+---

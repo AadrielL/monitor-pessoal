@@ -68,7 +68,14 @@ async def transcribe_audio_file(
     }
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
+            resp = await client.post(
+                url,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": settings.gemini_api_key,
+                },
+                json=payload,
+            )
             resp.raise_for_status()
             data = resp.json()
         parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])

@@ -9,6 +9,9 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 ## [0.2.1] - 2026-12-02
 
 
+
+### Adicionado
+- **backend**: suportar Gemini 3.8 Flash e subdominio monitor.viaamoris.com.br — *Atender o modelo gemini-3.8-flash com header x-goog-api-key, resiliencia contra 503 e preservar o site atual em viaamoris.com.br*
 ### Documentação
 - **guias**: adicionar guia completo de configuracao das variaveis de ambiente — *Orientar passo a passo como preencher PINs, chaves, Gemini, Ollama, IMAP e webhook no backend/.env*
 ### Corrigido

@@ -105,7 +105,7 @@ def get_settings(db_path: str | Path | None = None) -> Settings:
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
         ollama_model=overrides.get("ollama_model") or os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=overrides.get("gemini_model") or os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        gemini_model=overrides.get("gemini_model") or os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         allow_gemini_fallback_for_private=_as_bool(
             overrides.get("allow_gemini_fallback_for_private")
             if "allow_gemini_fallback_for_private" in overrides

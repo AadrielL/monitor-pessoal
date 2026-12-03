@@ -1,8 +1,9 @@
-# Substitua monitor.seudominio.com.br pelo seu dominio apontando para a VPS Hostinger
-# (ou use :80 { ... } caso acesse temporariamente por IP HTTP sem dominio).
+# Crie um registro DNS tipo A na Hostinger:
+#   Nome: monitor   ->   Aponta para: 2.57.91.91
+# Assim https://viaamoris.com.br continua no seu site atual sem conflito!
 # Substitua 100.X.Y.Z pelo IP Tailscale do seu PC Windows em casa.
 
-monitor.seudominio.com.br {
+monitor.viaamoris.com.br {
     encode zstd gzip
 
     request_body {
