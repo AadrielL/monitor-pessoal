@@ -9,7 +9,7 @@ from ..agents.orchestrator import OrchestratorAgent
 from ..ai.router import HybridAIRouter
 from ..config import get_settings
 from ..db import get_db, utc_now_iso
-from ..security import verify_session
+from ..security import get_current_user, verify_session
 from ..version import APP_VERSION
 
 router = APIRouter(prefix="/api", tags=["agents"])
@@ -50,6 +50,7 @@ AGENT_CATALOG = [
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    scope: str = Field(default="all", pattern="^(personal|couple|all)$")
 
 
 class SettingsUpdateRequest(BaseModel):
@@ -103,11 +104,14 @@ async def run_agent(agent_name: str, _: str = Depends(verify_session)) -> dict:
 
 
 @router.get("/assistant/chat")
-def get_chat_history(limit: int = 40, _: str = Depends(verify_session)) -> dict:
+def get_chat_history(
+    limit: int = 40,
+    current_user: dict = Depends(get_current_user),
+) -> dict:
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT * FROM chat_messages ORDER BY id DESC LIMIT ?",
-            (min(100, max(1, limit)),),
+            "SELECT * FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+            (int(current_user["id"]), min(100, max(1, limit))),
         ).fetchall()
     return {"items": [dict(r) for r in reversed(rows)]}
 
@@ -115,17 +119,21 @@ def get_chat_history(limit: int = 40, _: str = Depends(verify_session)) -> dict:
 @router.post("/assistant/chat")
 async def send_chat_message(
     body: ChatRequest,
-    _: str = Depends(verify_session),
+    current_user: dict = Depends(get_current_user),
 ) -> dict:
     orchestrator = OrchestratorAgent()
-    reply = await orchestrator.answer_chat(body.message.strip())
+    reply = await orchestrator.answer_chat(
+        body.message.strip(),
+        user_id=int(current_user["id"]),
+        scope=body.scope,
+    )
     return {"ok": True, "reply": reply}
 
 
 @router.delete("/assistant/chat")
-def clear_chat_history(_: str = Depends(verify_session)) -> dict:
+def clear_chat_history(current_user: dict = Depends(get_current_user)) -> dict:
     with get_db() as conn:
-        conn.execute("DELETE FROM chat_messages")
+        conn.execute("DELETE FROM chat_messages WHERE user_id = ?", (int(current_user["id"]),))
     return {"ok": True}
 
 

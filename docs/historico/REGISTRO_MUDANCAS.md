@@ -182,3 +182,18 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `backend/app/services/bank_notifications.py`
 
 ---
+
+## [2026-12-02 23:39] `v0.2.0` — `feat(backend): implementar agente de voz, navegacao por comando e testes v0.2`
+
+- **Por quê:** Permitir controle do app por voz, lancamentos falados, transcricao opcional e cobertura de testes do modo casal e Nubank
+- **Como foi feito:** Criados VoiceAssistantAgent, router voice.py e suite test_v02_features.py com testes completos de perfis, bancos, sonhos e dashboards
+- **Impacto / Verificação:** 6 arquivo(s) | pytest backend passou (18 passed, 1 warning in 6.75s)
+- **Arquivos (6):**
+  - `backend/app/agents/orchestrator.py`
+  - `backend/app/agents/voice_agent.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/agents.py`
+  - `backend/app/routers/voice.py`
+  - `backend/tests/test_v02_features.py`
+
+---

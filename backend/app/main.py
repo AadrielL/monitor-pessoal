@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from .agents.orchestrator import OrchestratorAgent
 from .config import get_settings
 from .db import init_db
-from .routers import agenda, agents, auth, dashboard, finance, goals, inbox, interests, users
+from .routers import agenda, agents, auth, dashboard, finance, goals, inbox, interests, users, voice
 from .version import APP_VERSION
 
 
@@ -82,6 +82,7 @@ app.include_router(goals.router)
 app.include_router(agenda.router)
 app.include_router(interests.router)
 app.include_router(agents.router)
+app.include_router(voice.router)
 
 
 @app.get("/health")

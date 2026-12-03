@@ -51,19 +51,35 @@ class OrchestratorAgent:
         self.tasks_agent = TasksCalendarAgent()
         self.interests_agent = InterestsAgent()
 
-    def _build_snapshot(self, db_path: str | Path | None) -> dict[str, Any]:
+    def _build_snapshot(
+        self,
+        db_path: str | Path | None,
+        user_id: int = 1,
+        scope: str = "all",
+    ) -> dict[str, Any]:
         with get_db(db_path) as conn:
-            fin = compute_financial_health(conn)
+            fin = compute_financial_health(conn, user_id=user_id, scope=scope)
+            user_row = conn.execute(
+                "SELECT full_name, nickname, occupation, is_student, study_course, daily_routine FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            goals_rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT title, target_amount, current_amount, scope FROM goals WHERE status = 'active' ORDER BY id DESC LIMIT 4"
+                ).fetchall()
+            ]
             wa_rows = [
                 dict(r)
                 for r in conn.execute(
                     """
                     SELECT id, sender, group_name, message, urgency, needs_reply, received_at
                     FROM whatsapp_notifications
-                    WHERE is_resolved = 0
+                    WHERE user_id = ? AND is_resolved = 0
                     ORDER BY CASE urgency WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END, id DESC
                     LIMIT 6
-                    """
+                    """,
+                    (user_id,),
                 ).fetchall()
             ]
             email_rows = [
@@ -91,8 +107,10 @@ class OrchestratorAgent:
                 ).fetchall()
             ]
 
-        agenda = build_agenda_snapshot(db_path)
+        agenda = build_agenda_snapshot(db_path, user_id=user_id, scope=scope)
         return {
+            "user": dict(user_row) if user_row else {"nickname": "Adriel"},
+            "goals": goals_rows,
             "finance": fin,
             "whatsapp_pending": wa_rows,
             "emails_unread": email_rows,
@@ -290,19 +308,26 @@ class OrchestratorAgent:
         question: str,
         db_path: str | Path | None = None,
         ai_router: HybridAIRouter | None = None,
+        user_id: int = 1,
+        scope: str = "all",
     ) -> dict[str, Any]:
         router = ai_router or HybridAIRouter(db_path)
-        snap = self._build_snapshot(db_path)
+        snap = self._build_snapshot(db_path, user_id=user_id, scope=scope)
 
         low = question.lower()
         privacy = "private" if any(k in low for k in PRIVATE_CHAT_KEYWORDS) else "general"
 
         fin = snap["finance"]
         ag = snap["agenda"]
+        user_info = snap.get("user") or {}
+        nickname = user_info.get("nickname") or "usuário"
         context_block = (
+            f"USUÁRIO: {nickname} | Trabalho: {user_info.get('occupation') or '-'} | "
+            f"Estudos: {user_info.get('study_course') or '-'}.\n"
             f"FINANÇAS ({fin['month']}): Score {fin['score']}/100 ({fin['health_label']}), "
             f"Receitas R$ {fin['income_paid']:.2f}, Despesas R$ {fin['expense_paid']:.2f}, "
             f"Saldo R$ {fin['balance']:.2f}, Atrasadas {fin['overdue_count']}, Vencendo 7d {fin['due_7d_count']}.\n"
+            f"SONHOS/OBJETIVOS: {[(g['title'], g['current_amount'], g['target_amount']) for g in snap.get('goals', [])]}\n"
             f"WHATSAPP PENDENTES: {[(w['sender'], w['urgency'], w['message'][:80]) for w in snap['whatsapp_pending'][:5]]}\n"
             f"EMAILS NÃO LIDOS: {[(e['sender'][:35], e['subject'][:60], e['priority']) for e in snap['emails_unread'][:5]]}\n"
             f"TAREFAS HOJE/ATRASADAS: {[t['title'] for t in (ag['overdue_tasks'] + ag['today_tasks'])[:6]]}\n"
@@ -313,7 +338,7 @@ class OrchestratorAgent:
         ai_res = await router.generate(
             prompt=f"Contexto atualizado do usuário:\n{context_block}\n\nPergunta do usuário: {question}",
             system_prompt=(
-                "Você é o assistente pessoal do Monitor Pessoal. Responda em PT-BR com precisão, "
+                f"Você é o assistente pessoal de {nickname} no Monitor Pessoal. Responda em PT-BR com precisão, "
                 "usando apenas os dados reais do contexto fornecido e orientando ações práticas."
             ),
             privacy=privacy,
@@ -323,15 +348,16 @@ class OrchestratorAgent:
         answer = ai_res["text"] or self._deterministic_chat_fallback(question, snap)
         provider = ai_res["provider"]
         now = utc_now_iso()
+        eff_scope = scope if scope in {"personal", "couple"} else "personal"
 
         with get_db(db_path) as conn:
             conn.execute(
-                "INSERT INTO chat_messages (role, content, ai_provider, created_at) VALUES ('user', ?, 'user', ?)",
-                (question, now),
+                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'user', ?, 'user', ?)",
+                (user_id, eff_scope, question, now),
             )
             cur = conn.execute(
-                "INSERT INTO chat_messages (role, content, ai_provider, created_at) VALUES ('assistant', ?, ?, ?)",
-                (answer, provider, now),
+                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
+                (user_id, eff_scope, answer, provider, now),
             )
             msg_id = cur.lastrowid
 
