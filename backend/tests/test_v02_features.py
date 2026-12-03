@@ -311,3 +311,15 @@ def test_voice_assistant_navigation_actions_and_personalization(
     ).json()
     assert v5["user_nickname"] == "Ludmylla"
     assert "Ludmylla" in v5["reply_text"]
+
+
+def test_system_status_exposes_webhook_token_only_when_authenticated(client_v02: TestClient) -> None:
+    unauth = client_v02.get("/api/system/status")
+    assert unauth.status_code == 401
+
+    adriel_h = _login_as(client_v02, "adriel")
+    resp = client_v02.get("/api/system/status", headers=adriel_h)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["webhook_configured"] is True
+    assert body["webhook_token"] == "hook-v02-token"

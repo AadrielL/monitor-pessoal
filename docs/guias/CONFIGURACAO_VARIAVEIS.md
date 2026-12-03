@@ -64,8 +64,7 @@ No seu `backend/.env` local já existem valores fortes gerados na criação do p
 & "C:\meus projetos\monitor-pessoal\backend\.venv\Scripts\python.exe" -c "import secrets; print('APP_SECRET_KEY=' + secrets.token_urlsafe(24)); print('WEBHOOK_TOKEN=' + secrets.token_urlsafe(20))"
 ```
 
-Copie o valor de **`WEBHOOK_TOKEN`** para colar nos celulares em:
-**App Flutter → Mais → Configurações → Notificações Android → WEBHOOK_TOKEN**.
+A partir da **`v0.2.2`**, você **não precisa mais copiar o `WEBHOOK_TOKEN` manualmente nos celulares**: ao entrar no app com seu perfil e PIN, o aplicativo busca e salva o token automaticamente do servidor (e você ainda pode consultá-lo ou sobrescrevê-lo em **Mais → Configurações → Notificações Android → WEBHOOK_TOKEN**).
 
 ---
 

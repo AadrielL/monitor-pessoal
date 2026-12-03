@@ -276,3 +276,24 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `deploy/vps/Caddyfile`
 
 ---
+
+## [2026-12-03 12:04] `v0.2.2` — `feat(mobile): pedir permissoes na primeira abertura e auto-sincronizar webhook`
+
+- **Por quê:** Permitir liberar microfone, notificacoes (WhatsApp e Nubank) e segundo plano logo na primeira abertura do app e eliminar a copia manual do WEBHOOK_TOKEN nos celulares.
+- **Como foi feito:** Adiciona canal nativo Android com.monitorpessoal/permissions, tela inicial PermissionsSetupScreen, retorno autenticado de webhook_token em /api/system/status e auto-configuracao pos-login.
+- **Impacto / Verificação:** 12 arquivo(s) | pytest backend passou (19 passed, 1 warning in 10.42s)
+- **Arquivos (12):**
+  - `backend/app/routers/agents.py`
+  - `backend/tests/test_v02_features.py`
+  - `docs/guias/CONFIGURACAO_VARIAVEIS.md`
+  - `docs/guias/MODO_CASAL_E_VOZ.md`
+  - `docs/guias/WHATSAPP_NOTIFICACOES.md`
+  - `mobile_flutter/android/app/src/main/AndroidManifest.xml`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/MainActivity.kt`
+  - `mobile_flutter/lib/main.dart`
+  - `mobile_flutter/lib/screens/permissions_setup_screen.dart`
+  - `mobile_flutter/lib/screens/settings_screen.dart`
+  - `mobile_flutter/lib/services/permissions_bridge.dart`
+  - `mobile_flutter/test/widget_test.dart`
+
+---

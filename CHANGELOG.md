@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.2.2] - 2026-12-03
+
+### Adicionado
+- **mobile**: pedir permissoes na primeira abertura e auto-sincronizar webhook — *Permitir liberar microfone, notificacoes (WhatsApp e Nubank) e segundo plano logo na primeira abertura do app e eliminar a copia manual do WEBHOOK_TOKEN nos celulares.*
+
+
 ## [0.2.1] - 2026-12-02
 
 

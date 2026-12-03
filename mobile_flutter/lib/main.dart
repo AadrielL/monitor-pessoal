@@ -4,7 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/permissions_setup_screen.dart';
 import 'services/api_client.dart';
+import 'services/notification_bridge.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,8 +15,13 @@ void main() {
 
 class MonitorPessoalApp extends StatefulWidget {
   final bool skipAutoRestore;
+  final bool showPermissionsWizard;
 
-  const MonitorPessoalApp({super.key, this.skipAutoRestore = false});
+  const MonitorPessoalApp({
+    super.key,
+    this.skipAutoRestore = false,
+    this.showPermissionsWizard = false,
+  });
 
   @override
   State<MonitorPessoalApp> createState() => _MonitorPessoalAppState();
@@ -24,6 +31,7 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
   final ApiClient _api = ApiClient(baseUrl: 'http://192.168.0.10:8765');
   ThemeMode _themeMode = ThemeMode.dark;
   bool _booting = true;
+  bool _permissionsWizardDone = false;
   bool _authenticated = false;
   bool _showOnboarding = false;
   String _savedUrl = '';
@@ -41,6 +49,7 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     super.initState();
     if (widget.skipAutoRestore) {
       _booting = false;
+      _permissionsWizardDone = !widget.showPermissionsWizard;
     } else {
       _restoreSession();
     }
@@ -52,6 +61,7 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
       final url = prefs.getString('server_url') ?? '';
       final token = prefs.getString('auth_token') ?? '';
       final isLight = prefs.getBool('light_theme') ?? false;
+      _permissionsWizardDone = prefs.getBool('permissions_wizard_done') ?? false;
 
       _themeMode = isLight ? ThemeMode.light : ThemeMode.dark;
       _savedUrl = url;
@@ -71,10 +81,66 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
           _authenticated = true;
         }
       }
+      if (_authenticated && url.isNotEmpty) {
+        await _syncNotificationListenerConfig(url, _currentUser);
+      }
     } finally {
       if (mounted) {
         setState(() => _booting = false);
       }
+    }
+  }
+
+  Future<void> _handlePermissionsFinished() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('permissions_wizard_done', true);
+    } catch (_) {
+      // Ignora falha ao gravar preferencia em ambiente sem SharedPreferences
+    }
+    if (mounted) {
+      setState(() => _permissionsWizardDone = true);
+    }
+    if (_authenticated && _savedUrl.isNotEmpty) {
+      await _syncNotificationListenerConfig(_savedUrl, _currentUser);
+    }
+  }
+
+  Future<void> _syncNotificationListenerConfig(String url, Map<String, dynamic> user) async {
+    try {
+      final sys = await _api.getSystemStatus();
+      final webhookToken = (sys['webhook_token'] ?? '').toString().trim();
+      if (webhookToken.isEmpty) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('webhook_token', webhookToken);
+
+      final st = await NotificationBridge.getStatus();
+      final userCustomized = prefs.getBool('notif_user_customized') ?? false;
+      final userSlug = (user['slug'] ?? 'adriel').toString();
+      final defaultScope = user['default_scope'] == 'couple' ? 'couple' : 'personal';
+
+      if (!userCustomized) {
+        await NotificationBridge.saveConfig(
+          serverUrl: url,
+          webhookToken: webhookToken,
+          enabled: st.hasPermission,
+          bankEnabled: st.hasPermission,
+          defaultBankScope: defaultScope,
+          userSlug: userSlug,
+        );
+      } else {
+        await NotificationBridge.saveConfig(
+          serverUrl: url,
+          webhookToken: webhookToken,
+          enabled: st.enabled,
+          bankEnabled: st.bankEnabled,
+          defaultBankScope: st.defaultBankScope,
+          userSlug: userSlug,
+        );
+      }
+    } catch (_) {
+      // Servidor indisponivel no momento; sincronizara em nova sessao
     }
   }
 
@@ -84,13 +150,15 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     await prefs.setString('auth_token', token);
     _api.baseUrl = url;
     _api.token = token;
+    final effectiveUser = user.isNotEmpty ? user : _currentUser;
     if (!mounted) return;
     setState(() {
       _savedUrl = url;
-      _currentUser = user.isNotEmpty ? user : _currentUser;
+      _currentUser = effectiveUser;
       _showOnboarding = (_currentUser['onboarding_completed'] ?? 1) == 0;
       _authenticated = true;
     });
+    await _syncNotificationListenerConfig(url, effectiveUser);
   }
 
   Future<void> _handleUserUpdated(Map<String, dynamic> updated) async {
@@ -138,6 +206,11 @@ class _MonitorPessoalAppState extends State<MonitorPessoalApp> {
     Widget homeWidget;
     if (_booting) {
       homeWidget = const Scaffold(body: Center(child: CircularProgressIndicator()));
+    } else if (!_permissionsWizardDone) {
+      homeWidget = PermissionsSetupScreen(
+        autoRequestMicrophone: !widget.skipAutoRestore,
+        onFinished: _handlePermissionsFinished,
+      );
     } else if (!_authenticated) {
       homeWidget = LoginScreen(
         api: _api,

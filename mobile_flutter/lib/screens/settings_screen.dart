@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_client.dart';
 import '../services/notification_bridge.dart';
 import '../widgets/common_widgets.dart';
+import 'permissions_setup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final ApiClient api;
@@ -80,6 +81,11 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       _webhookTokenCtrl.text = prefs.getString('webhook_token') ?? '';
       await _refreshAndroidListener();
       final sys = await widget.api.getSystemStatus();
+      final serverWebhook = (sys['webhook_token'] ?? '').toString().trim();
+      if (_webhookTokenCtrl.text.trim().isEmpty && serverWebhook.isNotEmpty) {
+        _webhookTokenCtrl.text = serverWebhook;
+        await prefs.setString('webhook_token', serverWebhook);
+      }
       final ai = (sys['ai'] as Map<String, dynamic>?) ?? <String, dynamic>{};
       if (!mounted) return;
       setState(() {
@@ -104,6 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     final userSlug = (widget.currentUser['slug'] ?? 'adriel').toString();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('webhook_token', token);
+    await prefs.setBool('notif_user_customized', true);
     await NotificationBridge.saveConfig(
       serverUrl: widget.api.cleanBaseUrl,
       webhookToken: token,
@@ -233,6 +240,27 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           icon: const Icon(Icons.notifications_active_outlined),
                           label: const Text('Abrir Permissão de Notificações'),
                         ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (ctx) => PermissionsSetupScreen(
+                                  autoRequestMicrophone: false,
+                                  isRevisit: true,
+                                  onFinished: () async {
+                                    if (ctx.mounted && Navigator.of(ctx).canPop()) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                  },
+                                ),
+                              ),
+                            );
+                            await _refreshAndroidListener();
+                          },
+                          icon: const Icon(Icons.verified_user_outlined),
+                          label: const Text('Assistente de Permissões do Celular'),
+                        ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Capturar WhatsApp'),
@@ -264,6 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           obscureText: true,
                           decoration: const InputDecoration(
                             labelText: 'WEBHOOK_TOKEN (do backend/.env)',
+                            helperText: 'Preenchido automaticamente após o login',
                             border: OutlineInputBorder(),
                           ),
                         ),

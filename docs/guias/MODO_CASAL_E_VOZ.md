@@ -34,9 +34,9 @@ Na tela inicial do aplicativo:
 
 O serviço nativo do app também lê notificações de bancos brasileiros (**Nubank, Inter, Mercado Pago, PicPay, Itaú, Bradesco, Next, Santander, Banco do Brasil, Caixa, C6 Bank e PagBank**):
 
-1. Vá em **Mais → Configurações → Notificações Android**.
-2. Toque em **Abrir Permissão de Notificações** e autorize o **Monitor Pessoal**.
-3. Ative **Contabilizar Nubank / Bancos**, escolha se os gastos automáticos vão para **Meu Espaço** ou **Modo Casal**, cole o `WEBHOOK_TOKEN` (do `backend\.env`) e toque em **Salvar Captura de Notificações**.
+1. Na **primeira abertura do app (`v0.2.2+`)**, o assistente já pede as permissões de **Microfone**, **Notificações** e **Segundo Plano sem Restrições**. Caso queira reabrir depois, vá em **Mais → Configurações → Assistente de Permissões do Celular**.
+2. Ao entrar com o PIN do seu perfil (**Adriel** ou **Ludmylla**), o aplicativo **sincroniza o `WEBHOOK_TOKEN` automaticamente** com o servidor e ativa a captura de WhatsApp e Bancos se a permissão de notificações estiver liberada.
+3. Caso queira ajustar depois (por exemplo, trocar se os gastos do banco vão para **Meu Espaço** ou **Modo Casal**), acesse **Mais → Configurações → Notificações Android** e toque em **Salvar Captura de Notificações**.
 4. **O que entra automaticamente:** compras aprovadas, Pix enviados, Pix recebidos, transferências e estornos.
 5. **O que é ignorado para proteger seu saldo:** compras recusadas, anúncios de empréstimo/limite e avisos de *"fatura fechada"* (para não duplicar compras já contabilizadas).
 

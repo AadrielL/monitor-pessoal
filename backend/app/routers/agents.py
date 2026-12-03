@@ -164,6 +164,7 @@ async def get_system_status(
         "imap_host": settings.imap_host,
         "imap_user": settings.imap_user,
         "webhook_configured": bool(settings.webhook_token),
+        "webhook_token": settings.webhook_token,
         "webhook_url": f"{base_url}/api/webhooks/whatsapp",
         "public_base_url": settings.public_base_url,
         "sync_interval_minutes": settings.sync_interval_minutes,

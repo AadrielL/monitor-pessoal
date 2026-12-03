@@ -4,12 +4,12 @@ O aplicativo **Monitor Pessoal** possui um serviço Android nativo (`WhatsAppNot
 
 ---
 
-## 1. Ativando no Aplicativo Flutter (Recomendado)
+## 1. Ativando no Aplicativo Flutter (Recomendado — Automático na `v0.2.2+`)
 
-1. Copie o valor de `WEBHOOK_TOKEN` que está dentro do arquivo `backend\.env` no seu PC.
-2. Abra o aplicativo no celular (logado no seu perfil — **Adriel** ou **Ludmylla**) e vá em **Mais → Configurações**.
-3. Toque em **Abrir Permissão de Notificações** e ative a chave para **Monitor Pessoal**.
-4. Volte para o app, ative **Capturar WhatsApp** e/ou **Contabilizar Nubank / Bancos**, cole o `WEBHOOK_TOKEN` e toque em **Salvar Captura de Notificações**.
+1. Ao abrir o aplicativo pela **primeira vez**, o **Assistente de Permissões do Celular** já solicita automaticamente **Microfone**, **Acesso às Notificações** e **Segundo Plano sem Restrições (Bateria)**.
+2. Toque em **Liberar Notificações** e ative a chave para **Monitor Pessoal** *(em Samsung/Redmi Android 13+, se estiver bloqueado, use o botão **Abrir Info do App → menu (⋮) → Permitir configurações restritas**)*.
+3. Avance para o **Login** e entre com seu perfil (**Adriel** ou **Ludmylla**): o aplicativo **sincroniza o `WEBHOOK_TOKEN` do servidor automaticamente** e já habilita a captura do **WhatsApp** e do **Nubank/Bancos** sem precisar copiar tokens manualmente.
+4. Para revisar ou ajustar manualmente a qualquer momento, acesse **Mais → Configurações → Notificações Android** (ou **Assistente de Permissões do Celular**).
 
 ### Dicas para Samsung (One UI — aparelho da Ludmylla)
 - Para o sistema não suspender o serviço em segundo plano:

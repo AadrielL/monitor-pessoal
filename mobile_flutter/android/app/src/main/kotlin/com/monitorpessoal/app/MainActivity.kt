@@ -5,7 +5,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -24,7 +27,9 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private val notifChannelName = "com.monitorpessoal/notifications"
     private val bioChannelName = "com.monitorpessoal/biometrics"
     private val voiceChannelName = "com.monitorpessoal/voice"
+    private val permChannelName = "com.monitorpessoal/permissions"
     private val reqRecordAudio = 2042
+    private val reqMicSetup = 2043
 
     private var voiceChannel: MethodChannel? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -32,6 +37,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var pendingVoiceLocale = "pt-BR"
     private var pendingVoiceStartAfterPerm = false
+    private var pendingMicPermResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -164,6 +170,67 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(messenger, permChannelName).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getPermissionsStatus" -> {
+                    result.success(
+                        mapOf(
+                            "microphone" to hasMicrophonePermission(),
+                            "notifications" to hasNotificationAccess(),
+                            "batteryOptimizationIgnored" to isIgnoringBatteryOptimizations(),
+                            "sdkInt" to Build.VERSION.SDK_INT,
+                        )
+                    )
+                }
+                "requestMicrophone" -> {
+                    if (hasMicrophonePermission()) {
+                        result.success(true)
+                    } else {
+                        pendingMicPermResult?.success(false)
+                        pendingMicPermResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            reqMicSetup,
+                        )
+                    }
+                }
+                "openNotificationSettings" -> {
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                    result.success(true)
+                }
+                "openBatterySettings" -> {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName"),
+                        )
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(fallback)
+                    }
+                    result.success(true)
+                }
+                "openAppDetailsSettings" -> {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName"),
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun authenticateBiometric(
@@ -274,6 +341,12 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                 voiceChannel?.invokeMethod("onError", "Permissão de microfone negada.")
             }
         }
+        if (requestCode == reqMicSetup) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val pending = pendingMicPermResult
+            pendingMicPermResult = null
+            pending?.success(granted)
+        }
     }
 
     override fun onInit(status: Int) {
@@ -298,5 +371,17 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
         val expectedComponent = ComponentName(this, WhatsAppNotificationListener::class.java)
             .flattenToString()
         return enabledListeners.contains(expectedComponent) || enabledListeners.contains(packageName)
+    }
+
+    private fun hasMicrophonePermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
     }
 }
