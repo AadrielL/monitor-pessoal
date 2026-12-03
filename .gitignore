@@ -1,0 +1,42 @@
+# Ambientes virtuais e Python
+.venv/
+backend/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+
+# Segredos e configuracoes locais
+.env
+backend/.env
+*.local.env
+
+# Banco de dados SQLite local
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+*.sqlite
+*.sqlite3
+
+# Flutter / Android
+mobile_flutter/.dart_tool/
+mobile_flutter/.packages
+mobile_flutter/build/
+mobile_flutter/android/.gradle/
+mobile_flutter/android/local.properties
+mobile_flutter/android/app/debug/
+mobile_flutter/android/app/release/
+mobile_flutter/android/app/profile/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Editores e SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

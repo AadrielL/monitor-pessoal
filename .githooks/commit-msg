@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+
+MSG_FILE="${1:-}"
+if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
+  echo "ERRO: arquivo de mensagem de commit nao informado." >&2
+  exit 1
+fi
+
+CLEAN_MSG=$(grep -v '^[[:space:]]*#' "$MSG_FILE" || true)
+HEADER=$(printf '%s\n' "$CLEAN_MSG" | awk 'NF {print; exit}')
+
+if [ -z "$HEADER" ]; then
+  echo "ERRO: mensagem de commit vazia." >&2
+  exit 1
+fi
+
+case "$HEADER" in
+  Merge\ *|Revert\ *)
+    exit 0
+    ;;
+esac
+
+if ! printf '%s\n' "$HEADER" | grep -Eq '^(feat|fix|docs|refactor|style|test|chore|build|ci|perf)\([a-z0-9][a-z0-9_-]*\): .{5,}$'; then
+  echo "======================================================================" >&2
+  echo "COMMIT BLOQUEADO: cabecalho fora do padrao de versionamento." >&2
+  echo "Esperado: <tipo>(<escopo>): <resumo imperativo curto>" >&2
+  echo "Tipos:    feat, fix, docs, refactor, style, test, chore, build, ci, perf" >&2
+  echo "Exemplo:  feat(backend): adicionar rota de resumo financeiro" >&2
+  echo "Dica:     use .\\scripts\\auto-commit.ps1 para preencher automaticamente." >&2
+  echo "======================================================================" >&2
+  exit 1
+fi
+
+if ! printf '%s\n' "$CLEAN_MSG" | grep -Eiq '^[[:space:]]*por[[:space:]]+qu[eê]:[[:space:]]*.+'; then
+  echo "======================================================================" >&2
+  echo "COMMIT BLOQUEADO: falta a secao obrigatoria 'Por que:' no corpo." >&2
+  echo "Informe o motivo da alteracao ou use .\\scripts\\auto-commit.ps1." >&2
+  echo "======================================================================" >&2
+  exit 1
+fi
+
+if ! printf '%s\n' "$CLEAN_MSG" | grep -Eiq '^[[:space:]]*como:[[:space:]]*.+'; then
+  echo "======================================================================" >&2
+  echo "COMMIT BLOQUEADO: falta a secao obrigatoria 'Como:' no corpo." >&2
+  echo "Informe como a alteracao foi implementada ou use .\\scripts\\auto-commit.ps1." >&2
+  echo "======================================================================" >&2
+  exit 1
+fi
+
+exit 0

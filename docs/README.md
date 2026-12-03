@@ -1,0 +1,22 @@
+# Documentação — Monitor Pessoal Multi-Agente
+
+Bem-vindo à central de documentação do projeto **Monitor Pessoal**. Toda mudança estrutural, decisão arquitetural e entrega de funcionalidade segue este mapa para manter o histórico rastreável entre o servidor no PC, os agentes de IA e o aplicativo Flutter.
+
+## Mapa da Documentação
+
+| Pasta / Arquivo | Finalidade | Quando atualizar |
+| :--- | :--- | :--- |
+| [Padrão de Versionamento](padroes/VERSIONAMENTO.md) | SemVer, formato obrigatório de commit (`Por que:` / `Como:`), branches e tags | Ao alterar regras de release ou esteira |
+| [Padrão de Documentação](padroes/PADRAO_DOCUMENTACAO.md) | Organização de docs, ADRs, templates e checklist por entrega | Ao criar novos tipos de documentação |
+| [Registro de Mudanças](historico/REGISTRO_MUDANCAS.md) | Histórico detalhado de cada commit (**O quê**, **Por quê**, **Como**) | **Automático** via `scripts/auto_commit.py` |
+| [CHANGELOG.md](../CHANGELOG.md) | Resumo cronológico por versão SemVer | **Automático** via `scripts/auto_commit.py` |
+| [ADR-001: Arquitetura Geral](adr/ADR-001-arquitetura-geral.md) | Decisão de stack (FastAPI, SQLite WAL, IA híbrida, Flutter, VPS) | Quando houver mudança arquitetural |
+| [ADR-002: Versionamento e Esteira](adr/ADR-002-versionamento-e-esteira-commits.md) | Regras de commit, hooks Git e automação | Quando o fluxo de commit mudar |
+| [Templates](templates/ADR_TEMPLATE.md) | Modelos prontos para ADR, Alteração e Sessão de Dev | Ao registrar nova decisão ou sessão |
+| [Guias Operacionais](guias/ACESSO_REMOTO.md) | Acesso fora de casa (Hostinger VPS / Tailscale), WhatsApp nativo e build APK | Ao alterar fluxos de uso ou deploy |
+
+## Links Rápidos dos Guias
+
+- [Acesso Remoto (Hostinger VPS + Tailscale)](guias/ACESSO_REMOTO.md)
+- [Notificações do WhatsApp (App Flutter Nativo e MacroDroid)](guias/WHATSAPP_NOTIFICACOES.md)
+- [Build do APK na Nuvem (GitHub Actions para Moto E7 e Redmi)](guias/BUILD_APK_NUVEM.md)
