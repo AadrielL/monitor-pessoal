@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api", tags=["voice"])
 class VoiceCommandRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     scope: str = Field(default="personal", pattern="^(personal|couple)$")
+    require_confirmation: bool = False
 
 
 @router.post("/assistant/voice-command")
@@ -32,6 +33,7 @@ async def handle_voice_command(
         user=current_user,
         scope=body.scope,
         background_tasks=background_tasks,
+        require_confirmation=body.require_confirmation,
     )
 
 

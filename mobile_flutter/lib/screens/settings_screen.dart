@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_client.dart';
 import '../services/notification_bridge.dart';
 import '../services/update_service.dart';
+import '../services/voice_bridge.dart';
 import '../theme/app_theme.dart';
 import '../version.dart';
 import '../widgets/common_widgets.dart';
@@ -48,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   String _ollamaModel = 'qwen2.5:3b';
   bool _loading = true;
   bool _checkingUpdates = false;
+  bool _quickVoiceNotif = false;
   UpdateCheckResult? _lastUpdateCheck;
 
   @override
@@ -92,6 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       await _refreshAndroidListener();
       final sys = await widget.api.getSystemStatus();
       final serverWebhook = (sys['webhook_token'] ?? '').toString().trim();
+      final qNotif = await VoiceBridge.isQuickNotificationEnabled();
       if (_webhookTokenCtrl.text.trim().isEmpty && serverWebhook.isNotEmpty) {
         _webhookTokenCtrl.text = serverWebhook;
         await prefs.setString('webhook_token', serverWebhook);
@@ -100,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _sysStatus = sys;
+        _quickVoiceNotif = qNotif;
         _aiMode = (ai['ai_mode'] ?? 'hybrid').toString();
         _ollamaModel = (ai['ollama_model'] ?? 'qwen2.5:3b').toString();
       });
@@ -455,6 +459,19 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           title: const Text('Tema Escuro'),
                           value: widget.themeMode == ThemeMode.dark,
                           onChanged: (dark) => widget.onThemeChanged(dark ? ThemeMode.dark : ThemeMode.light),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Atalho de Voz na Barra de Notificações'),
+                          subtitle: const Text(
+                            'Mantém botão silencioso fora do app para abrir já ouvindo em 1 toque (microfone desliga ao minimizar).',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _quickVoiceNotif,
+                          onChanged: (val) async {
+                            await VoiceBridge.setQuickNotificationEnabled(val);
+                            if (mounted) setState(() => _quickVoiceNotif = val);
+                          },
                         ),
                         if (widget.onPaletteChanged != null) ...[
                           const SizedBox(height: 6),

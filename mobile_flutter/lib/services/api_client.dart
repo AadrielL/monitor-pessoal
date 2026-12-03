@@ -495,12 +495,17 @@ class ApiClient {
   Future<Map<String, dynamic>> sendVoiceCommand({
     required String text,
     String scope = 'personal',
+    bool requireConfirmation = false,
   }) {
     return _send(
       () => http.post(
         _uri('/api/assistant/voice-command'),
         headers: _headers(jsonBody: true),
-        body: jsonEncode({'text': text, 'scope': scope}),
+        body: jsonEncode({
+          'text': text,
+          'scope': scope,
+          'require_confirmation': requireConfirmation,
+        }),
       ),
     );
   }

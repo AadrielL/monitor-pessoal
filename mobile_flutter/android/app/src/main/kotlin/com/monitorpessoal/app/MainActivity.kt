@@ -1,6 +1,9 @@
 package com.monitorpessoal.app
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,9 +17,11 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -30,6 +35,10 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private val permChannelName = "com.monitorpessoal/permissions"
     private val reqRecordAudio = 2042
     private val reqMicSetup = 2043
+    private val reqPostNotif = 2044
+    private val quickVoiceNotifId = 4101
+    private val quickVoiceChannelId = "mp_voice_ready"
+    private val voicePrefsName = "mp_voice_prefs"
 
     private var voiceChannel: MethodChannel? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -38,6 +47,30 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private var pendingVoiceLocale = "pt-BR"
     private var pendingVoiceStartAfterPerm = false
     private var pendingMicPermResult: MethodChannel.Result? = null
+    private var pendingQuickVoiceLaunch = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        checkVoiceLaunchIntent(intent)
+        val voicePrefs = getSharedPreferences(voicePrefsName, Context.MODE_PRIVATE)
+        if (voicePrefs.getBoolean("quick_notif_enabled", false) && hasPostNotificationPermission()) {
+            showQuickVoiceNotification()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        checkVoiceLaunchIntent(intent)
+    }
+
+    private fun checkVoiceLaunchIntent(targetIntent: Intent?) {
+        if (targetIntent?.getBooleanExtra("start_voice_handsfree", false) == true) {
+            targetIntent.removeExtra("start_voice_handsfree")
+            pendingQuickVoiceLaunch = true
+            voiceChannel?.invokeMethod("onExternalVoiceTrigger", true)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -165,6 +198,37 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                 }
                 "stopSpeaking" -> {
                     textToSpeech?.stop()
+                    result.success(true)
+                }
+                "isSpeaking" -> {
+                    result.success(textToSpeech?.isSpeaking == true)
+                }
+                "consumeQuickVoiceTrigger" -> {
+                    val launched = pendingQuickVoiceLaunch
+                    pendingQuickVoiceLaunch = false
+                    result.success(launched)
+                }
+                "isQuickNotificationEnabled" -> {
+                    val voicePrefs = getSharedPreferences(voicePrefsName, Context.MODE_PRIVATE)
+                    result.success(voicePrefs.getBoolean("quick_notif_enabled", false))
+                }
+                "setQuickNotificationEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val voicePrefs = getSharedPreferences(voicePrefsName, Context.MODE_PRIVATE)
+                    voicePrefs.edit().putBoolean("quick_notif_enabled", enabled).apply()
+                    if (enabled) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostNotificationPermission()) {
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                reqPostNotif,
+                            )
+                        } else {
+                            showQuickVoiceNotification()
+                        }
+                    } else {
+                        cancelQuickVoiceNotification()
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -350,13 +414,91 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
             pendingMicPermResult = null
             pending?.success(granted)
         }
+        if (requestCode == reqPostNotif) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                showQuickVoiceNotification()
+            }
+        }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val res = textToSpeech?.setLanguage(Locale("pt", "BR"))
             ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread { voiceChannel?.invokeMethod("onSpeakStart", utteranceId) }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread { voiceChannel?.invokeMethod("onSpeakDone", utteranceId) }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread { voiceChannel?.invokeMethod("onSpeakDone", utteranceId) }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    runOnUiThread { voiceChannel?.invokeMethod("onSpeakDone", utteranceId) }
+                }
+            })
         }
+    }
+
+    private fun hasPostNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun showQuickVoiceNotification() {
+        if (!hasPostNotificationPermission()) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                quickVoiceChannelId,
+                "Atalho de Voz Monitor Pessoal",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Mantém atalho silencioso para abrir o agente de voz em 1 toque."
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(channel)
+        }
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+            putExtra("start_voice_handsfree", true)
+        }
+        val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getActivity(this, quickVoiceNotifId, launchIntent, piFlags)
+        val notif = NotificationCompat.Builder(this, quickVoiceChannelId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Monitor Pessoal — Agente de Voz")
+            .setContentText("Toque para abrir já ouvindo em modo mãos-livres")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(quickVoiceNotifId, notif)
+    }
+
+    private fun cancelQuickVoiceNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.cancel(quickVoiceNotifId)
     }
 
     override fun onDestroy() {

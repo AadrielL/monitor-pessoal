@@ -1,7 +1,7 @@
 name: monitor_pessoal
 description: Aplicativo pessoal multi-agente leve (WhatsApp nativo, E-mail, Financas, Agenda, Programacoes & IA Hibrida).
 publish_to: 'none'
-version: 0.5.0+9
+version: 0.6.0+10
 environment:
   sdk: '>=3.4.0 <4.0.0'
 

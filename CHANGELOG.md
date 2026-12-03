@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.6.0] - 2026-12-03
+
+### Adicionado
+- **voice**: agente de voz continuo maos livres com controle total do app — *Permitir operar todo o aplicativo apenas conversando por voz em loop continuo com confirmacao falada de seguranca e atalho rapido fora do app sem drenar bateria.*
+
+
 ## [0.5.0] - 2026-12-03
 
 ### Adicionado

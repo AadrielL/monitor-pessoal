@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
+import '../services/update_service.dart';
+import '../widgets/common_widgets.dart';
+import '../widgets/update_banner.dart';
+import '../widgets/voice_agent_dock.dart';
 import 'agenda_screen.dart';
 import 'agents_screen.dart';
+import 'chat_screen.dart';
 import 'dashboard_screen.dart';
 import 'finance_screen.dart';
 import 'goals_screen.dart';
@@ -10,6 +15,7 @@ import 'inbox_screen.dart';
 import 'interests_screen.dart';
 import 'more_screen.dart';
 import 'profile_screen.dart';
+import 'security_audit_screen.dart';
 import 'settings_screen.dart';
 import 'voice_assistant_screen.dart';
 
@@ -49,6 +55,7 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   late String _scope;
   String _dashboardPeriod = 'daily';
+  int _refreshTick = 0;
 
   @override
   void initState() {
@@ -107,15 +114,42 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  void _handleVoiceAction(Map<String, dynamic> action) {
+  Future<void> _handleVoiceAction(Map<String, dynamic> action) async {
     final type = (action['type'] ?? '').toString();
     final route = (action['route'] ?? '').toString();
     final params = (action['params'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+
+    if (type == 'stop_handsfree') return;
+
+    if (type == 'set_theme') {
+      final tm = params['theme_mode']?.toString();
+      if (tm == 'dark') await widget.onThemeChanged(ThemeMode.dark);
+      if (tm == 'light') await widget.onThemeChanged(ThemeMode.light);
+      final pal = params['palette']?.toString();
+      if (pal != null && pal.isNotEmpty) {
+        await widget.onPaletteChanged?.call(pal);
+      }
+      return;
+    }
+
+    if (type == 'check_updates') {
+      final upd = await UpdateService.checkForUpdates(widget.api, force: true);
+      if (!mounted) return;
+      if (upd == null) {
+        showSnack(context, 'Não foi possível checar atualizações agora.', isError: true);
+      } else if (upd.appUpdateAvailable) {
+        await showUpdateDialog(context, upd);
+      } else {
+        showSnack(context, 'Versão instalada está em dia (v${upd.currentVersion}).');
+      }
+      return;
+    }
 
     if (type == 'switch_scope' && params['scope'] != null) {
       setState(() {
         _scope = params['scope'].toString() == 'couple' ? 'couple' : 'personal';
         _index = 0;
+        _refreshTick++;
       });
       return;
     }
@@ -123,6 +157,9 @@ class _HomeShellState extends State<HomeShell> {
     if (params['period'] != null) {
       setState(() => _dashboardPeriod = params['period'].toString());
     }
+
+    if (route.isEmpty || !mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
 
     switch (route) {
       case 'dashboard':
@@ -136,6 +173,23 @@ class _HomeShellState extends State<HomeShell> {
         break;
       case 'agenda':
         _goToTab(3);
+        break;
+      case 'more':
+        _goToTab(4);
+        break;
+      case 'chat':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatScreen(api: widget.api, scope: _scope),
+          ),
+        );
+        break;
+      case 'security':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SecurityAuditScreen(api: widget.api),
+          ),
+        );
         break;
       case 'goals':
         _openGoals();
@@ -178,6 +232,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       DashboardScreen(
+        key: ValueKey('dash_${_scope}_$_refreshTick'),
         api: widget.api,
         scope: _scope,
         selectedPeriod: _dashboardPeriod,
@@ -187,9 +242,9 @@ class _HomeShellState extends State<HomeShell> {
         onNavigateTab: _goToTab,
         onOpenGoals: _openGoals,
       ),
-      InboxScreen(api: widget.api),
-      FinanceScreen(api: widget.api, scope: _scope),
-      AgendaScreen(api: widget.api, scope: _scope, onOpenGoals: _openGoals),
+      InboxScreen(key: ValueKey('inbox_$_refreshTick'), api: widget.api),
+      FinanceScreen(key: ValueKey('fin_${_scope}_$_refreshTick'), api: widget.api, scope: _scope),
+      AgendaScreen(key: ValueKey('ag_${_scope}_$_refreshTick'), api: widget.api, scope: _scope, onOpenGoals: _openGoals),
       MoreScreen(
         api: widget.api,
         currentUser: widget.currentUser,
@@ -211,40 +266,49 @@ class _HomeShellState extends State<HomeShell> {
         index: _index,
         children: pages,
       ),
-      floatingActionButton: FloatingActionButton.small(
-        onPressed: _openVoiceAssistant,
-        tooltip: 'Assistente de Voz',
-        child: const Icon(Icons.mic),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: _goToTab,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Hoje',
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          VoiceAgentDock(
+            api: widget.api,
+            scope: _scope,
+            currentUser: widget.currentUser,
+            onAction: _handleVoiceAction,
+            onDataChanged: () {
+              if (mounted) setState(() => _refreshTick++);
+            },
           ),
-          NavigationDestination(
-            icon: Icon(Icons.forum_outlined),
-            selectedIcon: Icon(Icons.forum),
-            label: 'Mensagens',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Finanças',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.checklist_outlined),
-            selectedIcon: Icon(Icons.checklist),
-            label: 'Agenda',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.apps_outlined),
-            selectedIcon: Icon(Icons.apps),
-            label: 'Mais',
+          NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: _goToTab,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.dashboard_outlined),
+                selectedIcon: Icon(Icons.dashboard),
+                label: 'Hoje',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.forum_outlined),
+                selectedIcon: Icon(Icons.forum),
+                label: 'Mensagens',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.account_balance_wallet_outlined),
+                selectedIcon: Icon(Icons.account_balance_wallet),
+                label: 'Finanças',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.checklist_outlined),
+                selectedIcon: Icon(Icons.checklist),
+                label: 'Agenda',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.apps_outlined),
+                selectedIcon: Icon(Icons.apps),
+                label: 'Mais',
+              ),
+            ],
           ),
         ],
       ),

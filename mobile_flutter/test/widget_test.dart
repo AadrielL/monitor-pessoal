@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monitor_pessoal/main.dart';
+import 'package:monitor_pessoal/services/api_client.dart';
 import 'package:monitor_pessoal/services/update_service.dart';
 import 'package:monitor_pessoal/theme/app_theme.dart';
 import 'package:monitor_pessoal/widgets/common_widgets.dart';
 import 'package:monitor_pessoal/widgets/copilot_widgets.dart';
 import 'package:monitor_pessoal/widgets/finance_charts.dart';
 import 'package:monitor_pessoal/widgets/update_banner.dart';
+import 'package:monitor_pessoal/widgets/voice_agent_dock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -176,5 +178,26 @@ void main() {
     expect(formatLatencyLabel(0), '');
     expect(formatLatencyLabel(45), '45ms');
     expect(formatLatencyLabel(1800), '1.8s');
+  });
+
+  testWidgets('Renderiza barra flutuante do Agente de Voz em modo compacto', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: const Center(child: Text('Conteúdo')),
+          bottomNavigationBar: VoiceAgentDock(
+            api: ApiClient(baseUrl: 'http://127.0.0.1:8765'),
+            scope: 'personal',
+            currentUser: const {'nickname': 'Adriel'},
+            onAction: (_) async {},
+            onDataChanged: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Agente de Voz'), findsOneWidget);
+    expect(find.text('Contínuo'), findsOneWidget);
   });
 }

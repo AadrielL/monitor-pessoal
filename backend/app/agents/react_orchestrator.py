@@ -357,6 +357,37 @@ def tool_propose_create_task(
     return _row_to_proposal(row)
 
 
+def tool_propose_contribute_goal(
+    conn: sqlite3.Connection,
+    uid: int,
+    scope: str,
+    goal_row: dict[str, Any],
+    amount: float,
+    note: str = "",
+) -> dict[str, Any]:
+    now = utc_now_iso()
+    clean_amt = round(max(0.0, float(amount)), 2)
+    payload = {
+        "goal_id": int(goal_row["id"]),
+        "title": str(goal_row["title"])[:160],
+        "amount": clean_amt,
+        "note": (note or "Aporte por comando de voz")[:180],
+        "scope": scope,
+    }
+    title = f"Aportar R$ {clean_amt:.2f} na meta '{payload['title'][:60]}'"
+    summary = f"Soma R$ {clean_amt:.2f} ao objetivo '{payload['title']}' após confirmação."
+    cur = conn.execute(
+        """
+        INSERT INTO assistant_proposals
+            (user_id, scope, action_type, title, summary, payload_json, status, created_at)
+        VALUES (?, ?, 'contribute_goal', ?, ?, ?, 'pending', ?)
+        """,
+        (uid, scope, title[:180], summary[:400], json.dumps(payload, ensure_ascii=False), now),
+    )
+    row = conn.execute("SELECT * FROM assistant_proposals WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return _row_to_proposal(row)
+
+
 def tool_save_memory(
     conn: sqlite3.Connection,
     uid: int,
@@ -558,6 +589,33 @@ def execute_proposal(
                 ),
             )
             created_row = conn.execute("SELECT * FROM tasks WHERE id = ?", (cur.lastrowid,)).fetchone()
+            created_item = dict(created_row)
+
+        elif action_type == "contribute_goal":
+            goal_id = int(payload["goal_id"])
+            amt = round(float(payload.get("amount") or 0.0), 2)
+            if amt <= 0:
+                raise ValueError("Informe um valor de aporte maior que zero.")
+            goal = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
+            if not goal:
+                raise ValueError("Objetivo/sonho não encontrado para aporte.")
+            today_iso = dt.date.today().isoformat()
+            conn.execute(
+                """
+                UPDATE goals
+                SET current_amount = ROUND(current_amount + ?, 2), updated_at = ?
+                WHERE id = ?
+                """,
+                (amt, now, goal_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO goal_contributions (goal_id, user_id, amount, note, date, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (goal_id, user_id, amt, str(payload.get("note") or "Aporte por voz")[:180], today_iso, now),
+            )
+            created_row = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
             created_item = dict(created_row)
 
         conn.execute(

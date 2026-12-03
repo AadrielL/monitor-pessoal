@@ -467,3 +467,26 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `scripts/archive_cold_data.py`
 
 ---
+
+## [2026-12-03 18:42] `v0.6.0` — `feat(voice): agente de voz continuo maos livres com controle total do app`
+
+- **Por quê:** Permitir operar todo o aplicativo apenas conversando por voz em loop continuo com confirmacao falada de seguranca e atalho rapido fora do app sem drenar bateria.
+- **Como foi feito:** Adicionado barra persistente VoiceAgentDock com loop TTS UtteranceProgressListener, confirmacao ou cancelamento por voz de propostas, controle de tarefas/metas/inbox/temas por voz, pausa automatica ao minimizar e atalho em notificacao fixa + Quick Settings Tile.
+- **Impacto / Verificação:** 14 arquivo(s) | pytest backend passou (33 passed, 1 warning in 13.39s)
+- **Arquivos (14):**
+  - `backend/app/agents/react_orchestrator.py`
+  - `backend/app/agents/voice_agent.py`
+  - `backend/app/routers/voice.py`
+  - `backend/tests/test_v060_handsfree_voice.py`
+  - `docs/guias/AGENTE_DE_VOZ_CONTINUO.md`
+  - `mobile_flutter/android/app/src/main/AndroidManifest.xml`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/MainActivity.kt`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/VoiceQuickTileService.kt`
+  - `mobile_flutter/lib/screens/home_shell.dart`
+  - `mobile_flutter/lib/screens/settings_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/services/voice_bridge.dart`
+  - `mobile_flutter/lib/widgets/voice_agent_dock.dart`
+  - `mobile_flutter/test/widget_test.dart`
+
+---
