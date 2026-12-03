@@ -12,11 +12,15 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 if [ -z "${DOCKER_OLLAMA_URL:-}" ]; then
-  WIN_IP="$(ip route show default 2>/dev/null | awk '{print $3; exit}')"
-  if [ -n "${WIN_IP:-}" ]; then
-    export DOCKER_OLLAMA_URL="http://${WIN_IP}:11434"
+  if curl -fsS --max-time 1 "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1; then
+    export DOCKER_OLLAMA_URL="http://127.0.0.1:11434"
   else
-    export DOCKER_OLLAMA_URL="http://host.docker.internal:11434"
+    WIN_IP="$(ip route show default 2>/dev/null | awk '{print $3; exit}')"
+    if [ -n "${WIN_IP:-}" ] && curl -fsS --max-time 1 "http://${WIN_IP}:11434/api/tags" >/dev/null 2>&1; then
+      export DOCKER_OLLAMA_URL="http://${WIN_IP}:11434"
+    else
+      export DOCKER_OLLAMA_URL="http://127.0.0.1:11434"
+    fi
   fi
 fi
 
@@ -26,7 +30,7 @@ echo "  Pasta:  $ROOT_DIR"
 echo "  Ollama: $DOCKER_OLLAMA_URL"
 echo "===================================================================="
 
-docker compose -f docker-compose.yml -f docker-compose.wsl.yml up -d --no-deps --build backend
+docker compose -f docker-compose.yml -f docker-compose.wsl.yml up -d --no-deps --build --force-recreate backend
 
 OK=0
 for _ in $(seq 1 20); do

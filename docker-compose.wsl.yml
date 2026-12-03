@@ -1,9 +1,12 @@
 services:
   backend:
+    network_mode: host
+    ports: !reset []
+    extra_hosts: !reset []
     volumes: !override
       - monitor_data:/app/data
     environment:
-      OLLAMA_BASE_URL: "${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}"
+      OLLAMA_BASE_URL: "${DOCKER_OLLAMA_URL:-http://127.0.0.1:11434}"
 
 volumes:
   monitor_data: {}

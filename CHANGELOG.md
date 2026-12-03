@@ -14,6 +14,7 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 - **docker**: adicionar modo leve WSL2 sem Docker Desktop e sem duplicar Ollama — *Permitir rodar o monitor-backend diretamente no Docker Engine nativo do Ubuntu WSL2 com volume ext4 para SQLite e reaproveitando o Ollama do Windows sem pesar na RAM.*
 ### Corrigido
 - **test**: rolar ListView no teste do assistente de permissoes — *Corrigir falha do flutter test no GitHub Actions causada por itens fora da viewport padrao 800x600 no ListView.*
+- **docker**: usar network_mode host no WSL2 mirrored para conectar ao Ollama — *Permitir que o container monitor-backend no WSL2 com networkingMode=mirrored alcance o Ollama do Windows em 127.0.0.1:11434 e atenda na porta 8765 do Wi-Fi.*
 
 
 ## [0.2.2] - 2026-12-03

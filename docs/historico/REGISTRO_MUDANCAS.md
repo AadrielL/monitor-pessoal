@@ -339,3 +339,14 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `scripts/subir-wsl.sh`
 
 ---
+
+## [2026-12-03 12:48] `v0.2.3` — `fix(docker): usar network_mode host no WSL2 mirrored para conectar ao Ollama`
+
+- **Por quê:** Permitir que o container monitor-backend no WSL2 com networkingMode=mirrored alcance o Ollama do Windows em 127.0.0.1:11434 e atenda na porta 8765 do Wi-Fi.
+- **Como foi feito:** Atualiza docker-compose.wsl.yml com network_mode host e !reset em ports/extra_hosts, e ajusta scripts/subir-wsl.sh para detectar 127.0.0.1:11434 primeiro.
+- **Impacto / Verificação:** 2 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (2):**
+  - `docker-compose.wsl.yml`
+  - `scripts/subir-wsl.sh`
+
+---
