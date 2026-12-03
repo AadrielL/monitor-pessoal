@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/copilot_widgets.dart';
+import '../widgets/finance_charts.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ApiClient api;
@@ -206,6 +208,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final nickname = (widget.currentUser['nickname'] ?? 'Adriel').toString();
     final isCouple = widget.scope == 'couple';
     final counts = (_summaryData?['counts'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final estimatedItems = (_summaryData?['estimated_items'] as List<dynamic>?) ?? <dynamic>[];
+    final pendingProposals = (_summaryData?['pending_proposals'] as List<dynamic>?) ?? <dynamic>[];
 
     return Scaffold(
       appBar: AppBar(
@@ -274,6 +278,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           IconButton(onPressed: () => _shiftDate(1), icon: const Icon(Icons.chevron_right)),
                         ],
                       ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () async {
+                            final changed = await showAvalResultSheet(
+                              context,
+                              widget.api,
+                              scope: widget.scope,
+                            );
+                            if (changed) await _load();
+                          },
+                          icon: const Icon(Icons.verified_outlined, size: 18),
+                          label: const Text('Pedir Aval Financeiro'),
+                        ),
+                      ),
+                      if (estimatedItems.isNotEmpty) ...[
+                        const Text(
+                          'Atenção — Débitos Estimados (Atualizar Valor Real)',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)),
+                        ),
+                        const SizedBox(height: 6),
+                        ...estimatedItems.map((raw) {
+                          final tx = Map<String, dynamic>.from(raw as Map);
+                          return EstimatedAlertCard(
+                            tx: tx,
+                            onResolve: () async {
+                              final ok = await showResolveEstimateDialog(context, widget.api, tx);
+                              if (ok) await _load();
+                            },
+                          );
+                        }),
+                        const SizedBox(height: 8),
+                      ],
+                      if (pendingProposals.isNotEmpty) ...[
+                        const Text(
+                          'Propostas do Copiloto (Aguardando Sua Confirmação)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        ...pendingProposals.map((raw) {
+                          final p = Map<String, dynamic>.from(raw as Map);
+                          return ProposalApprovalCard(
+                            api: widget.api,
+                            proposal: p,
+                            onResolved: _load,
+                          );
+                        }),
+                        const SizedBox(height: 8),
+                      ],
                       if (widget.selectedPeriod == 'daily') ..._buildDailyView(),
                       if (widget.selectedPeriod == 'weekly') ..._buildWeeklyView(),
                       if (widget.selectedPeriod == 'monthly') ..._buildMonthlyView(),
@@ -526,6 +578,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Widget> _buildMonthlyView() {
     final fin = (_periodData?['finance_health'] as Map<String, dynamic>?) ?? <String, dynamic>{};
     final prev = (_periodData?['prev_month'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final charts = (_periodData?['charts'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final commitment = (charts['commitment_breakdown'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final catBreakdown = (charts['category_breakdown'] as List<dynamic>?) ?? <dynamic>[];
+    final monthlyTrend = (charts['monthly_trend'] as List<dynamic>?) ?? <dynamic>[];
+    final dailyCumulative = (charts['daily_cumulative'] as List<dynamic>?) ?? <dynamic>[];
     final history = (_periodData?['daily_history'] as List<dynamic>?) ?? <dynamic>[];
     final goals = (_periodData?['goals_summary'] as List<dynamic>?) ?? <dynamic>[];
     final briefing = _summaryData?['latest_briefing'] as Map<String, dynamic>?;
@@ -573,6 +630,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ),
+      if (commitment.isNotEmpty) CommitmentGaugeBar(commitment: commitment),
+      CategoryDonutChart(categories: catBreakdown),
+      CashflowSixMonthChart(monthlyTrend: monthlyTrend),
+      MonthlyBurnLineChart(dailyCumulative: dailyCumulative),
       if (goals.isNotEmpty) ...[
         const SizedBox(height: 6),
         Card(

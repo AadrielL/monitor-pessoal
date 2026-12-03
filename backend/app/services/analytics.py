@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import sqlite3
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from ..agents.finance_agent import compute_financial_health
 
 WEEKDAY_SHORT_PT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+MONTH_SHORT_PT = ("", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
 
 
 def transaction_scope_clause(
@@ -339,4 +341,146 @@ def build_period_dashboard(
         },
         "daily_history": daily_history,
         "goals_summary": [_goal_enriched(r, ref_date) for r in goal_rows],
+        "charts": build_charts_payload(conn, user_id=user_id, scope=scope, ref_date_str=ref_date.isoformat()),
+    }
+
+
+def _shift_year_month(year: int, month: int, delta_months: int) -> tuple[int, int]:
+    idx = year * 12 + (month - 1) + delta_months
+    return idx // 12, (idx % 12) + 1
+
+
+def build_charts_payload(
+    conn: sqlite3.Connection,
+    user_id: int,
+    scope: str = "personal",
+    ref_date_str: str | None = None,
+) -> dict[str, Any]:
+    ref_date = _parse_ref_date(ref_date_str)
+    today = dt.date.today()
+    scope = (scope or "personal").lower().strip()
+    if scope not in {"personal", "couple", "all"}:
+        scope = "personal"
+
+    year_month = ref_date.strftime("%Y-%m")
+    fin = compute_financial_health(conn, year_month=year_month, user_id=user_id, scope=scope)
+    tx_where, tx_params = transaction_scope_clause(user_id, scope, alias="t")
+
+    # 1. Pizza/Donut de Categorias
+    cats = fin["categories"]
+    total_cat_spent = sum(float(c["spent"]) for c in cats)
+    category_breakdown: list[dict[str, Any]] = []
+    for c in cats:
+        spent = float(c["spent"])
+        limit_val = float(c["limit"])
+        if spent <= 0 and limit_val <= 0:
+            continue
+        share = round((spent / total_cat_spent) * 100.0, 1) if total_cat_spent > 0 else 0.0
+        category_breakdown.append(
+            {
+                "category": c["category"],
+                "spent": round(spent, 2),
+                "limit": round(limit_val, 2),
+                "share_pct": share,
+                "over_budget": bool(c["over_budget"]),
+            }
+        )
+
+    # 2. Tendência dos últimos 6 meses
+    monthly_trend: list[dict[str, Any]] = []
+    for offset in range(-5, 1):
+        y, m = _shift_year_month(ref_date.year, ref_date.month, offset)
+        ym = f"{y:04d}-{m:02d}"
+        rows = conn.execute(
+            f"""
+            SELECT t.type, t.status, t.is_estimated, SUM(t.amount) AS total
+            FROM transactions t
+            WHERE ({tx_where}) AND t.date LIKE ?
+            GROUP BY t.type, t.status, t.is_estimated
+            """,
+            [*tx_params, f"{ym}-%"],
+        ).fetchall()
+        inc = 0.0
+        exp = 0.0
+        est = 0.0
+        for r in rows:
+            val = float(r["total"] or 0.0)
+            if r["type"] == "income" and r["status"] == "paid":
+                inc += val
+            elif r["type"] == "expense" and r["status"] == "paid":
+                exp += val
+            elif r["type"] == "expense" and r["status"] == "pending" and int(r["is_estimated"] or 0) == 1:
+                est += val
+        monthly_trend.append(
+            {
+                "month": ym,
+                "label": MONTH_SHORT_PT[m],
+                "income": round(inc, 2),
+                "expense": round(exp, 2),
+                "estimated": round(est, 2),
+                "balance": round(inc - exp, 2),
+            }
+        )
+
+    # 3. Queima diária acumulada no mês vs ritmo ideal
+    days_in_month = calendar.monthrange(ref_date.year, ref_date.month)[1]
+    if ref_date.year == today.year and ref_date.month == today.month:
+        max_day = max(1, today.day)
+    else:
+        max_day = days_in_month
+
+    day_rows = conn.execute(
+        f"""
+        SELECT substr(t.date, 9, 2) AS day_str, SUM(t.amount) AS total
+        FROM transactions t
+        WHERE ({tx_where}) AND t.type = 'expense' AND t.status = 'paid' AND t.date LIKE ?
+        GROUP BY day_str
+        """,
+        [*tx_params, f"{year_month}-%"],
+    ).fetchall()
+    spent_by_day: dict[int, float] = {}
+    for r in day_rows:
+        try:
+            d_num = int(r["day_str"])
+            spent_by_day[d_num] = float(r["total"] or 0.0)
+        except (TypeError, ValueError):
+            pass
+
+    budget_ceiling = sum(float(c["limit"]) for c in cats if float(c["limit"]) > 0)
+    if budget_ceiling <= 0:
+        budget_ceiling = float(fin["income_paid"] or 0.0)
+
+    daily_cumulative: list[dict[str, Any]] = []
+    running = 0.0
+    for d_num in range(1, max_day + 1):
+        day_spent = spent_by_day.get(d_num, 0.0)
+        running += day_spent
+        ideal = round((budget_ceiling * d_num) / days_in_month, 2) if budget_ceiling > 0 else 0.0
+        daily_cumulative.append(
+            {
+                "day": d_num,
+                "date": f"{year_month}-{d_num:02d}",
+                "daily_expense": round(day_spent, 2),
+                "cumulative_expense": round(running, 2),
+                "ideal_pace": ideal,
+            }
+        )
+
+    return {
+        "month": year_month,
+        "scope": scope,
+        "category_breakdown": category_breakdown,
+        "monthly_trend": monthly_trend,
+        "daily_cumulative": daily_cumulative,
+        "commitment_breakdown": {
+            "income": fin["income_paid"],
+            "paid_expense": fin["expense_paid"],
+            "pending_confirmed": fin["pending_confirmed_total"],
+            "estimated_pending": fin["estimated_total"],
+            "balance": fin["balance"],
+            "projected_balance": fin["projected_balance"],
+            "budget_ceiling": round(budget_ceiling, 2),
+            "score": fin["score"],
+            "health_label": fin["health_label"],
+        },
     }

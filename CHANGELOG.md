@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.3.0] - 2026-12-03
+
+### Adicionado
+- **copilot**: adicionar orquestrador ReAct, debitos estimados amarelos e graficos — *Permitir gerenciar financas conversando com o assistente via ferramentas ReAct, registrar debitos estimados em amarelo com aprovacao humana e visualizar graficos detalhados.*
+
+
 ## [0.2.3] - 2026-12-03
 
 

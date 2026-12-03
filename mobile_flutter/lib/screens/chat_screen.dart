@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/copilot_widgets.dart';
 
 class ChatScreen extends StatefulWidget {
   final ApiClient api;
+  final String scope;
 
-  const ChatScreen({super.key, required this.api});
+  const ChatScreen({super.key, required this.api, this.scope = 'personal'});
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -16,15 +18,16 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _inputCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   List<dynamic> _messages = <dynamic>[];
+  List<dynamic> _openProposals = <dynamic>[];
   bool _loading = true;
   bool _sending = false;
 
   static const List<String> _quickPrompts = [
-    'Como estão minhas finanças?',
-    'Tem boleto vencendo?',
-    'Resumo do WhatsApp',
-    'Quais minhas tarefas de hoje?',
-    'Novidades de programação',
+    'Me dá um aval financeiro',
+    'Hoje minha moto foi apreendida e tenho um débito sem valor exato',
+    'O que está estimado para atualizar?',
+    'Posso gastar 200 reais hoje?',
+    'Resumo do mês e metas',
   ];
 
   @override
@@ -44,8 +47,12 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _loading = true);
     try {
       final res = await widget.api.getChatHistory();
+      final propsRes = await widget.api.getProposals();
       if (!mounted) return;
-      setState(() => _messages = (res['items'] as List<dynamic>?) ?? <dynamic>[]);
+      setState(() {
+        _messages = (res['items'] as List<dynamic>?) ?? <dynamic>[];
+        _openProposals = (propsRes['items'] as List<dynamic>?) ?? <dynamic>[];
+      });
       _scrollToBottom();
     } catch (e) {
       if (!mounted) return;
@@ -82,7 +89,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
 
     try {
-      final res = await widget.api.sendChatMessage(text);
+      final res = await widget.api.sendChatMessage(text, scope: widget.scope);
       final reply = res['reply'] as Map<String, dynamic>?;
       if (!mounted) return;
       if (reply != null) {
@@ -102,8 +109,20 @@ class _ChatScreenState extends State<ChatScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Assistente IA Híbrida'),
+        title: const Text('Copiloto Financeiro ReAct'),
         actions: [
+          IconButton(
+            tooltip: 'Pedir Aval Financeiro',
+            icon: const Icon(Icons.verified_outlined),
+            onPressed: () async {
+              final changed = await showAvalResultSheet(
+                context,
+                widget.api,
+                scope: widget.scope,
+              );
+              if (changed) await _load();
+            },
+          ),
           IconButton(
             tooltip: 'Limpar conversa',
             icon: const Icon(Icons.delete_sweep_outlined),
@@ -133,6 +152,23 @@ class _ChatScreenState extends State<ChatScreen> {
                   .toList(),
             ),
           ),
+          if (_openProposals.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              color: const Color(0xFFF59E0B).withAlpha(20),
+              child: Row(
+                children: [
+                  const Icon(Icons.pending_actions, size: 16, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${_openProposals.length} proposta(s) aguardando sua confirmação no painel Hoje.',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -142,8 +178,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           padding: EdgeInsets.all(24),
                           child: EmptyStateCard(
                             icon: Icons.auto_awesome,
-                            title: 'Converse com seus Agentes',
-                            subtitle: 'Dados pessoais vão para o Ollama local; perguntas gerais usam Gemini/Ollama.',
+                            title: 'Copiloto Financeiro ReAct',
+                            subtitle: 'Conte gastos, peça um aval, anote débitos sem valor exato (ficam em amarelo) ou atualize quando souber o valor real.',
                           ),
                         ),
                       )
@@ -155,13 +191,17 @@ class _ChatScreenState extends State<ChatScreen> {
                           final msg = _messages[idx] as Map<String, dynamic>;
                           final isUser = msg['role'] == 'user';
                           final provider = (msg['ai_provider'] ?? '').toString();
+                          final steps = (msg['thought_steps'] as List<dynamic>?) ?? <dynamic>[];
+                          final alerts = (msg['alerts'] as List<dynamic>?) ?? <dynamic>[];
+                          final proposals = (msg['proposals'] as List<dynamic>?) ?? <dynamic>[];
+
                           return Align(
                             alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
                             child: Container(
                               margin: const EdgeInsets.symmetric(vertical: 4),
                               padding: const EdgeInsets.all(12),
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.of(context).size.width * 0.82,
+                                maxWidth: MediaQuery.of(context).size.width * 0.88,
                               ),
                               decoration: BoxDecoration(
                                 color: isUser ? scheme.primaryContainer : scheme.surfaceContainerHighest,
@@ -170,7 +210,65 @@ class _ChatScreenState extends State<ChatScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (!isUser && steps.isNotEmpty) ...[
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: steps.map((s) {
+                                        final sm = Map<String, dynamic>.from(s as Map);
+                                        return TagBadge(
+                                          text: '✓ ${sm['label'] ?? sm['tool']}',
+                                          color: const Color(0xFF38BDF8),
+                                        );
+                                      }).toList(),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
                                   Text((msg['content'] ?? '').toString()),
+                                  if (!isUser && alerts.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    ...alerts.map((a) {
+                                      final am = Map<String, dynamic>.from(a as Map);
+                                      final isDanger = am['level'] == 'danger';
+                                      final c = isDanger ? const Color(0xFFEF4444) : const Color(0xFFF59E0B);
+                                      return Container(
+                                        margin: const EdgeInsets.only(bottom: 6),
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: c.withAlpha(24),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: c.withAlpha(120)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              (am['title'] ?? '').toString(),
+                                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: c),
+                                            ),
+                                            Text(
+                                              (am['detail'] ?? '').toString(),
+                                              style: const TextStyle(fontSize: 11.5),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                  if (!isUser && proposals.isNotEmpty)
+                                    ...proposals.map(
+                                      (p) => ProposalApprovalCard(
+                                        api: widget.api,
+                                        proposal: Map<String, dynamic>.from(p as Map),
+                                        onResolved: () async {
+                                          final propsRes = await widget.api.getProposals();
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _openProposals = (propsRes['items'] as List<dynamic>?) ?? <dynamic>[];
+                                          });
+                                        },
+                                      ),
+                                    ),
                                   if (!isUser && provider.isNotEmpty) ...[
                                     const SizedBox(height: 6),
                                     Text(

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/copilot_widgets.dart';
+import '../widgets/finance_charts.dart';
 
 class FinanceScreen extends StatefulWidget {
   final ApiClient api;
@@ -19,6 +21,7 @@ class FinanceScreen extends StatefulWidget {
 class _FinanceScreenState extends State<FinanceScreen> {
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   Map<String, dynamic>? _summary;
+  Map<String, dynamic>? _charts;
   List<dynamic> _transactions = <dynamic>[];
   bool _loading = true;
   bool _importing = false;
@@ -52,9 +55,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
     try {
       final sum = await widget.api.getFinanceSummary(_monthParam, scope: widget.scope);
       final txs = await widget.api.getTransactions(_monthParam, scope: widget.scope);
+      final charts = await widget.api.getCharts(scope: widget.scope, date: '$_monthParam-01');
       if (!mounted) return;
       setState(() {
         _summary = sum;
+        _charts = charts;
         _transactions = (txs['items'] as List<dynamic>?) ?? <dynamic>[];
       });
     } catch (e) {
@@ -179,8 +184,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
     String status = 'paid';
     String txScope = widget.scope;
     String category = 'Alimentação';
+    bool isEstimated = false;
     final amountCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final minCtrl = TextEditingController();
+    final maxCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
     DateTime txDate = DateTime.now();
 
     const categories = [
@@ -247,9 +256,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     TextField(
                       controller: amountCtrl,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Valor (R\$)',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: isEstimated ? 'Estimativa inicial (R\$ — opcional)' : 'Valor (R\$)',
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -274,6 +283,58 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         if (v != null) setModalState(() => category = v);
                       },
                     ),
+                    if (type == 'expense') ...[
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Valor estimado (amarelo — atualizar depois)'),
+                        subtitle: const Text('Cria alerta para confirmar quando souber o valor real'),
+                        value: isEstimated,
+                        onChanged: (v) {
+                          setModalState(() {
+                            isEstimated = v;
+                            if (v) status = 'pending';
+                          });
+                        },
+                      ),
+                      if (isEstimated) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: minCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Mín estimado (R\$)',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: maxCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Máx estimado (R\$)',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: reasonCtrl,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            labelText: 'Motivo / o que falta confirmar',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -281,7 +342,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           child: ChoiceChip(
                             label: const Text('Pago / Recebido'),
                             selected: status == 'paid',
-                            onSelected: (_) => setModalState(() => status = 'paid'),
+                            onSelected: isEstimated ? null : (_) => setModalState(() => status = 'paid'),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -314,8 +375,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     FilledButton(
                       onPressed: () async {
                         final cleanAmt = amountCtrl.text.trim().replaceAll(',', '.');
-                        final val = double.tryParse(cleanAmt);
-                        if (val == null || val <= 0 || descCtrl.text.trim().isEmpty) {
+                        final parsedAmt = double.tryParse(cleanAmt);
+                        final minVal = double.tryParse(minCtrl.text.trim().replaceAll(',', '.'));
+                        final maxVal = double.tryParse(maxCtrl.text.trim().replaceAll(',', '.'));
+                        if (descCtrl.text.trim().isEmpty || (!isEstimated && (parsedAmt == null || parsedAmt <= 0))) {
                           showSnack(ctx, 'Informe valor válido e descrição.', isError: true);
                           return;
                         }
@@ -324,12 +387,16 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         await widget.api.createTransaction({
                           'type': type,
                           'scope': txScope,
-                          'amount': val,
+                          'amount': parsedAmt ?? 0.0,
                           'description': descCtrl.text.trim(),
                           'category': category,
                           'date': iso,
-                          'due_date': status == 'pending' ? iso : null,
-                          'status': status,
+                          'due_date': status == 'pending' || isEstimated ? iso : null,
+                          'status': isEstimated ? 'pending' : status,
+                          'is_estimated': isEstimated,
+                          'estimated_min': minVal,
+                          'estimated_max': maxVal,
+                          'needs_update_reason': reasonCtrl.text.trim(),
                         });
                         if (ctx.mounted) Navigator.of(ctx).pop(true);
                       },
@@ -346,6 +413,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
     amountCtrl.dispose();
     descCtrl.dispose();
+    minCtrl.dispose();
+    maxCtrl.dispose();
+    reasonCtrl.dispose();
     if (saved == true) await _load();
   }
 
@@ -384,6 +454,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
   @override
   Widget build(BuildContext context) {
     final sum = _summary ?? <String, dynamic>{};
+    final charts = _charts ?? <String, dynamic>{};
+    final commitment = (charts['commitment_breakdown'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final catBreakdown = (charts['category_breakdown'] as List<dynamic>?) ?? <dynamic>[];
+    final estimatedItems = (sum['estimated_items'] as List<dynamic>?) ?? <dynamic>[];
     final score = int.tryParse((sum['score'] ?? 0).toString()) ?? 0;
     final cats = (sum['categories'] as List<dynamic>?) ?? <dynamic>[];
     final isCouple = widget.scope == 'couple';
@@ -482,6 +556,27 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  if (commitment.isNotEmpty) CommitmentGaugeBar(commitment: commitment),
+                  if (catBreakdown.isNotEmpty) CategoryDonutChart(categories: catBreakdown),
+                  if (estimatedItems.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Débitos Estimados — Atualizar Valor Real',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)),
+                    ),
+                    const SizedBox(height: 6),
+                    ...estimatedItems.map((raw) {
+                      final est = Map<String, dynamic>.from(raw as Map);
+                      return EstimatedAlertCard(
+                        tx: est,
+                        onResolve: () async {
+                          final ok = await showResolveEstimateDialog(context, widget.api, est);
+                          if (ok) await _load();
+                        },
+                      );
+                    }),
+                  ],
                   if (cats.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     const Text(
@@ -553,25 +648,42 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       final id = tx['id'] as int;
                       final isIncome = tx['type'] == 'income';
                       final isPending = tx['status'] == 'pending';
+                      final isEstimated = tx['is_estimated'] == 1 || tx['is_estimated'] == true;
                       final isBank = tx['source'] == 'bank_notification';
                       final author = (tx['author_name'] ?? '').toString();
+                      const amber = Color(0xFFF59E0B);
 
                       return Card(
+                        shape: isEstimated
+                            ? RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(color: amber.withAlpha(150)),
+                              )
+                            : null,
+                        color: isEstimated ? amber.withAlpha(20) : null,
                         child: ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: (isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444)).withAlpha(36),
+                            backgroundColor: (isEstimated
+                                    ? amber
+                                    : (isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444)))
+                                .withAlpha(36),
                             child: Icon(
-                              isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-                              color: isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                              isEstimated
+                                  ? Icons.warning_amber_rounded
+                                  : (isIncome ? Icons.arrow_downward : Icons.arrow_upward),
+                              color: isEstimated
+                                  ? amber
+                                  : (isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444)),
                               size: 18,
                             ),
                           ),
                           title: Text(tx['description'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                             '${tx['category']} · ${formatBrDate(tx['date']?.toString())}'
+                            '${isEstimated ? ' · ESTIMADO (atualizar)' : ''}'
                             '${isBank ? ' · Auto Banco' : ''}'
                             '${isCouple && author.isNotEmpty ? ' · $author' : ''}'
-                            '${isPending ? ' · Pendente' : ''}',
+                            '${isPending && !isEstimated ? ' · Pendente' : ''}',
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -580,13 +692,16 @@ class _FinanceScreenState extends State<FinanceScreen> {
                                 formatBrl(tx['amount'] as num?),
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: isIncome ? const Color(0xFF10B981) : null,
+                                  color: isEstimated ? amber : (isIncome ? const Color(0xFF10B981) : null),
                                 ),
                               ),
                               PopupMenuButton<String>(
                                 onSelected: (action) async {
-                                  if (action == 'pay') {
-                                    await widget.api.updateTransaction(id, {'status': 'paid'});
+                                  if (action == 'resolve_est') {
+                                    final ok = await showResolveEstimateDialog(context, widget.api, tx);
+                                    if (ok) await _load();
+                                  } else if (action == 'pay') {
+                                    await widget.api.updateTransaction(id, {'status': 'paid', 'is_estimated': false});
                                     await _load();
                                   } else if (action == 'delete') {
                                     await widget.api.deleteTransaction(id);
@@ -594,6 +709,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                                   }
                                 },
                                 itemBuilder: (_) => [
+                                  if (isEstimated)
+                                    const PopupMenuItem(value: 'resolve_est', child: Text('Informar valor real')),
                                   if (isPending)
                                     const PopupMenuItem(value: 'pay', child: Text('Marcar como pago')),
                                   const PopupMenuItem(value: 'delete', child: Text('Excluir')),

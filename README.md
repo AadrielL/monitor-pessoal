@@ -1,4 +1,4 @@
-# Monitor Pessoal Multi-Agente (v0.2.0)
+# Monitor Pessoal Multi-Agente (v0.3.0)
 
 Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no seu PC Windows com aplicativo nativo **Flutter Android** (compatível do **Moto E7** ao **Redmi** e **Samsung**), **IA Híbrida** (**Ollama local** para privacidade + **Gemini API** para sínteses) e agentes autônomos integrados.
 
@@ -9,7 +9,8 @@ Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no 
 3. **Dashboards Diário, Semanal e Mensal:** histórico dia a dia, gráfico semanal de 7 dias, comparativo mensal e check-ins diários de humor/energia.
 4. **Objetivos & Sonhos:** metas pessoais ou do casal com barra de progresso, sugestão mensal de aporte e histórico de depósitos.
 5. **Agente Assistente de Voz:** transcrição nativa `pt-BR`, resposta falada (`TextToSpeech`), lançamentos por voz e **navegação direta por comando dentro do app**.
-6. **Agentes de E-mail (IMAP), WhatsApp, Agenda e Programações/Tech:** extrai boletos do e-mail, tria notificações do WhatsApp, organiza tarefas/datas e monitora RSS/sites de programação e eventos.
+6. **Copiloto Financeiro ReAct + Débitos Estimados + Gráficos:** converse para analisar cenários (*"me dá um aval"*), registrar imprevistos sem valor exato (destacados em **amarelo** até confirmar o valor real) com **aprovação humana** em cards editáveis, além de gráficos de categorias, fluxo de 6 meses e ritmo diário no painel.
+7. **Agentes de E-mail (IMAP), WhatsApp, Agenda e Programações/Tech:** extrai boletos do e-mail, tria notificações do WhatsApp, organiza tarefas/datas e monitora RSS/sites de programação e eventos.
 
 ---
 
@@ -30,6 +31,7 @@ Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no 
 - [Padrão de Versionamento e Commits](docs/padroes/VERSIONAMENTO.md)
 - [Padrão de Documentação e ADRs](docs/padroes/PADRAO_DOCUMENTACAO.md)
 - [Registro Histórico de Mudanças](docs/historico/REGISTRO_MUDANCAS.md)
+- [ADR-004: Copiloto ReAct, Estimativas e Gráficos](docs/adr/ADR-004-copiloto-react-propostas-e-graficos.md)
 - [Changelog SemVer](CHANGELOG.md)
 
 Para registrar alterações usando a esteira automatizada:

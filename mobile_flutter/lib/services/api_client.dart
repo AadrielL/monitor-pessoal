@@ -517,4 +517,89 @@ class ApiClient {
       ),
     );
   }
+
+  Future<Map<String, dynamic>> getCharts({String scope = 'personal', String? date}) {
+    final q = <String, String>{'scope': scope};
+    if (date != null && date.isNotEmpty) q['date'] = date;
+    return _send(() => http.get(_uri('/api/analytics/charts', q), headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> getAval({String scope = 'personal', double extraExpense = 0}) {
+    return _send(
+      () => http.get(
+        _uri('/api/assistant/aval', {
+          'scope': scope,
+          'extra_expense': extraExpense.toStringAsFixed(2),
+        }),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getEstimatedDebts({String scope = 'personal'}) {
+    return _send(
+      () => http.get(
+        _uri('/api/finance/estimated', {'scope': scope}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> resolveEstimatedTransaction(
+    int id, {
+    required double amount,
+    bool markPaid = false,
+    String? notes,
+  }) {
+    final payload = <String, dynamic>{
+      'amount': amount,
+      'mark_paid': markPaid,
+    };
+    if (notes != null) payload['notes'] = notes;
+    return _send(
+      () => http.post(
+        _uri('/api/finance/transactions/$id/resolve-estimate'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(payload),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getProposals({String status = 'pending'}) {
+    return _send(
+      () => http.get(
+        _uri('/api/assistant/proposals', {'status_filter': status}),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> approveProposal(int id, [Map<String, dynamic>? overrides]) {
+    return _send(
+      () => http.post(
+        _uri('/api/assistant/proposals/$id/approve'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode(overrides ?? <String, dynamic>{}),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> rejectProposal(int id) {
+    return _send(
+      () => http.post(
+        _uri('/api/assistant/proposals/$id/reject'),
+        headers: _headers(),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> sendReactMessage(String message, {String scope = 'personal'}) {
+    return _send(
+      () => http.post(
+        _uri('/api/assistant/react'),
+        headers: _headers(jsonBody: true),
+        body: jsonEncode({'message': message, 'scope': scope}),
+      ),
+    );
+  }
 }

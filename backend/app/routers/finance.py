@@ -21,7 +21,7 @@ router = APIRouter(tags=["finance"])
 
 class TransactionCreate(BaseModel):
     type: str = Field(pattern="^(income|expense)$")
-    amount: float = Field(gt=0)
+    amount: float = Field(ge=0)
     description: str = Field(min_length=1, max_length=160)
     category: str | None = None
     date: str | None = None
@@ -29,6 +29,10 @@ class TransactionCreate(BaseModel):
     status: str = Field(default="paid", pattern="^(paid|pending)$")
     scope: str = Field(default="personal", pattern="^(personal|couple)$")
     notes: str = ""
+    is_estimated: bool = False
+    estimated_min: float | None = Field(default=None, ge=0)
+    estimated_max: float | None = Field(default=None, ge=0)
+    needs_update_reason: str = ""
 
 
 class TransactionUpdate(BaseModel):
@@ -40,6 +44,17 @@ class TransactionUpdate(BaseModel):
     due_date: str | None = None
     status: str | None = Field(default=None, pattern="^(paid|pending)$")
     scope: str | None = Field(default=None, pattern="^(personal|couple)$")
+    notes: str | None = None
+    is_estimated: bool | None = None
+    estimated_min: float | None = Field(default=None, ge=0)
+    estimated_max: float | None = Field(default=None, ge=0)
+    needs_update_reason: str | None = None
+
+
+class ResolveEstimateRequest(BaseModel):
+    amount: float = Field(gt=0)
+    mark_paid: bool = False
+    due_date: str | None = None
     notes: str | None = None
 
 
@@ -182,25 +197,54 @@ def create_transaction(
     category = (body.category or "").strip() or infer_category(body.description, body.type)
     now = utc_now_iso()
 
+    effective_amount = float(body.amount or 0.0)
+    if body.is_estimated:
+        if effective_amount <= 0:
+            if (
+                body.estimated_min is not None
+                and body.estimated_max is not None
+                and body.estimated_max >= body.estimated_min
+            ):
+                effective_amount = round((body.estimated_min + body.estimated_max) / 2.0, 2)
+            elif body.estimated_max is not None and body.estimated_max > 0:
+                effective_amount = round(body.estimated_max, 2)
+            elif body.estimated_min is not None and body.estimated_min > 0:
+                effective_amount = round(body.estimated_min, 2)
+            else:
+                effective_amount = 300.0
+    elif effective_amount <= 0:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Informe um valor maior que zero para lançamentos confirmados.",
+        )
+
+    effective_status = "pending" if body.is_estimated else body.status
+    due_val = (body.due_date[:10] if body.due_date else (tx_date if body.is_estimated else None))
+
     with get_db() as conn:
         cur = conn.execute(
             """
             INSERT INTO transactions
                 (user_id, scope, type, amount, description, category, date, due_date,
-                 status, source, external_id, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', NULL, ?, ?)
+                 status, source, external_id, notes, is_estimated, estimated_min,
+                 estimated_max, needs_update_reason, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', NULL, ?, ?, ?, ?, ?, ?)
             """,
             (
                 uid,
                 body.scope,
                 body.type,
-                round(body.amount, 2),
+                round(effective_amount, 2),
                 body.description.strip(),
                 category[:60],
                 tx_date,
-                body.due_date[:10] if body.due_date else None,
-                body.status,
+                due_val,
+                effective_status,
                 body.notes.strip()[:300],
+                1 if body.is_estimated else 0,
+                round(body.estimated_min, 2) if body.estimated_min is not None else None,
+                round(body.estimated_max, 2) if body.estimated_max is not None else None,
+                body.needs_update_reason.strip()[:240],
                 now,
             ),
         )
@@ -223,7 +267,7 @@ def update_transaction(
 ) -> dict:
     fields: list[str] = []
     params: list[Any] = []
-    for col in ("type", "description", "category", "date", "due_date", "status", "scope", "notes"):
+    for col in ("type", "description", "category", "date", "due_date", "status", "scope", "notes", "needs_update_reason"):
         val = getattr(body, col)
         if val is not None:
             fields.append(f"{col} = ?")
@@ -231,6 +275,15 @@ def update_transaction(
     if body.amount is not None:
         fields.append("amount = ?")
         params.append(round(body.amount, 2))
+    if body.is_estimated is not None:
+        fields.append("is_estimated = ?")
+        params.append(1 if body.is_estimated else 0)
+    if body.estimated_min is not None:
+        fields.append("estimated_min = ?")
+        params.append(round(body.estimated_min, 2))
+    if body.estimated_max is not None:
+        fields.append("estimated_max = ?")
+        params.append(round(body.estimated_max, 2))
 
     if not fields:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="Nada para atualizar.")
@@ -240,8 +293,91 @@ def update_transaction(
         cur = conn.execute(f"UPDATE transactions SET {', '.join(fields)} WHERE id = ?", params)
         if cur.rowcount == 0:
             raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Transação não encontrada.")
-        row = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+        row = conn.execute(
+            """
+            SELECT t.*, COALESCE(u.nickname, 'Adriel') AS author_name
+            FROM transactions t LEFT JOIN users u ON u.id = t.user_id
+            WHERE t.id = ?
+            """,
+            (tx_id,),
+        ).fetchone()
     return {"item": dict(row)}
+
+
+@router.get("/api/finance/estimated")
+def list_estimated_transactions(
+    scope: str = "personal",
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    uid = int(current_user["id"])
+    scope_sql, scope_params = transaction_scope_clause(uid, scope, alias="t")
+    with get_db() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT t.*, COALESCE(u.nickname, 'Adriel') AS author_name
+            FROM transactions t
+            LEFT JOIN users u ON u.id = t.user_id
+            WHERE ({scope_sql}) AND t.is_estimated = 1 AND t.status = 'pending'
+            ORDER BY COALESCE(t.due_date, t.date) ASC, t.id DESC
+            """,
+            scope_params,
+        ).fetchall()
+    items = [dict(r) for r in rows]
+    return {
+        "items": items,
+        "count": len(items),
+        "total_estimated": round(sum(float(it.get("amount") or 0.0) for it in items), 2),
+    }
+
+
+@router.post("/api/finance/transactions/{tx_id}/resolve-estimate")
+def resolve_estimated_transaction(
+    tx_id: int,
+    body: ResolveEstimateRequest,
+    _: dict = Depends(get_current_user),
+) -> dict:
+    now = utc_now_iso()
+    with get_db() as conn:
+        existing = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+        if not existing:
+            raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Débito não encontrado.")
+
+        new_status = "paid" if body.mark_paid else str(existing["status"])
+        new_due = body.due_date[:10] if body.due_date else existing["due_date"]
+        new_notes = body.notes.strip()[:300] if body.notes is not None else existing["notes"]
+
+        conn.execute(
+            """
+            UPDATE transactions
+            SET amount = ?,
+                is_estimated = 0,
+                estimated_min = NULL,
+                estimated_max = NULL,
+                needs_update_reason = '',
+                status = ?,
+                due_date = ?,
+                notes = ?
+            WHERE id = ?
+            """,
+            (round(body.amount, 2), new_status, new_due, new_notes, tx_id),
+        )
+        conn.execute(
+            """
+            UPDATE assistant_memories
+            SET status = 'resolved', updated_at = ?
+            WHERE related_tx_id = ? AND status = 'active'
+            """,
+            (now, tx_id),
+        )
+        row = conn.execute(
+            """
+            SELECT t.*, COALESCE(u.nickname, 'Adriel') AS author_name
+            FROM transactions t LEFT JOIN users u ON u.id = t.user_id
+            WHERE t.id = ?
+            """,
+            (tx_id,),
+        ).fetchone()
+    return {"ok": True, "item": dict(row)}
 
 
 @router.delete("/api/finance/transactions/{tx_id}")

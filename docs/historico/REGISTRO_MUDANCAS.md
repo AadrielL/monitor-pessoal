@@ -350,3 +350,35 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `scripts/subir-wsl.sh`
 
 ---
+
+## [2026-12-03 13:52] `v0.3.0` — `feat(copilot): adicionar orquestrador ReAct, debitos estimados amarelos e graficos`
+
+- **Por quê:** Permitir gerenciar financas conversando com o assistente via ferramentas ReAct, registrar debitos estimados em amarelo com aprovacao humana e visualizar graficos detalhados.
+- **Como foi feito:** Adiciona colunas is_estimated e tabelas assistant_proposals/memories, ReActOrchestrator com aval financeiro, endpoints /api/assistant/* e /api/analytics/charts, widgets de graficos e aprovacao no Flutter e ADR-004.
+- **Impacto / Verificação:** 23 arquivo(s) | pytest backend passou (21 passed, 1 warning in 8.47s)
+- **Arquivos (23):**
+  - `README.md`
+  - `backend/app/agents/finance_agent.py`
+  - `backend/app/agents/react_orchestrator.py`
+  - `backend/app/agents/voice_agent.py`
+  - `backend/app/db.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/agents.py`
+  - `backend/app/routers/assistant.py`
+  - `backend/app/routers/dashboard.py`
+  - `backend/app/routers/finance.py`
+  - `backend/app/services/analytics.py`
+  - `backend/tests/test_v03_react_copilot.py`
+  - `docs/README.md`
+  - `docs/adr/ADR-004-copiloto-react-propostas-e-graficos.md`
+  - `mobile_flutter/lib/screens/chat_screen.dart`
+  - `mobile_flutter/lib/screens/dashboard_screen.dart`
+  - `mobile_flutter/lib/screens/finance_screen.dart`
+  - `mobile_flutter/lib/screens/more_screen.dart`
+  - `mobile_flutter/lib/screens/voice_assistant_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/widgets/copilot_widgets.dart`
+  - `mobile_flutter/lib/widgets/finance_charts.dart`
+  - `mobile_flutter/test/widget_test.dart`
+
+---

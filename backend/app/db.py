@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     source TEXT NOT NULL DEFAULT 'manual',
     external_id TEXT,
     notes TEXT NOT NULL DEFAULT '',
+    is_estimated INTEGER NOT NULL DEFAULT 0,
+    estimated_min REAL,
+    estimated_max REAL,
+    needs_update_reason TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
@@ -265,6 +269,35 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     ai_provider TEXT NOT NULL DEFAULT 'local-rules',
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS assistant_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
+    action_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_proposals_user_status ON assistant_proposals(user_id, status, id);
+
+CREATE TABLE IF NOT EXISTS assistant_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
+    topic TEXT NOT NULL DEFAULT 'financas',
+    content TEXT NOT NULL,
+    importance TEXT NOT NULL DEFAULT 'media' CHECK(importance IN ('alta', 'media', 'baixa')),
+    related_tx_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'resolved')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memories_user_status ON assistant_memories(user_id, status);
 """
 
 INITIAL_BUDGETS = [
@@ -392,6 +425,17 @@ def _migrate_v02(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_goals_user_scope ON goals(user_id, scope, status)")
 
 
+def _migrate_v03(conn: sqlite3.Connection) -> None:
+    """Migra bancos existentes para o schema v0.3.0 (débitos estimados, propostas e memória)."""
+    _ensure_column(conn, "transactions", "is_estimated", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(conn, "transactions", "estimated_min", "REAL")
+    _ensure_column(conn, "transactions", "estimated_max", "REAL")
+    _ensure_column(conn, "transactions", "needs_update_reason", "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transactions_estimated ON transactions(user_id, scope, is_estimated, status)"
+    )
+
+
 @contextmanager
 def get_db(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
     path = resolve_db_path(db_path)
@@ -417,6 +461,7 @@ def init_db(db_path: str | Path | None = None) -> Path:
     with get_db(path) as conn:
         conn.executescript(SCHEMA_SQL)
         _migrate_v02(conn)
+        _migrate_v03(conn)
         now = utc_now_iso()
 
         seeded_v1 = conn.execute(

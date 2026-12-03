@@ -94,7 +94,7 @@ class MoreScreen extends StatelessWidget {
               subtitle: const Text('Pergunte sobre finanças, WhatsApp, e-mails e agenda'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => ChatScreen(api: api)),
+                MaterialPageRoute<void>(builder: (_) => ChatScreen(api: api, scope: scope)),
               ),
             ),
           ),

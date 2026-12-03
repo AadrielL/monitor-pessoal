@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import OrchestratorAgent
+from ..agents.react_orchestrator import ReActOrchestrator
 from ..ai.router import HybridAIRouter
 from ..config import get_settings
 from ..db import get_db, utc_now_iso
@@ -121,13 +122,30 @@ async def send_chat_message(
     body: ChatRequest,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    orchestrator = OrchestratorAgent()
-    reply = await orchestrator.answer_chat(
-        body.message.strip(),
-        user_id=int(current_user["id"]),
+    react = ReActOrchestrator()
+    res = await react.run(
+        text=body.message.strip(),
+        user=current_user,
         scope=body.scope,
     )
-    return {"ok": True, "reply": reply}
+    reply_obj = {
+        "role": "assistant",
+        "content": res["reply_text"],
+        "ai_provider": res["ai_provider"],
+        "privacy_route": res["privacy_route"],
+        "thought_steps": res["thought_steps"],
+        "alerts": res["alerts"],
+        "proposals": res["proposals"],
+        "aval": res["aval"],
+    }
+    return {
+        "ok": True,
+        "reply": reply_obj,
+        "thought_steps": res["thought_steps"],
+        "alerts": res["alerts"],
+        "proposals": res["proposals"],
+        "aval": res["aval"],
+    }
 
 
 @router.delete("/assistant/chat")

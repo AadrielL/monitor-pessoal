@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 from fastapi import APIRouter, Depends
 
@@ -11,7 +12,7 @@ from ..agents.orchestrator import OrchestratorAgent
 from ..agents.tasks_agent import build_agenda_snapshot
 from ..db import get_db
 from ..security import get_current_user
-from ..services.analytics import _goal_enriched, agenda_scope_clause, build_period_dashboard
+from ..services.analytics import _goal_enriched, agenda_scope_clause, build_charts_payload, build_period_dashboard
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
@@ -108,6 +109,25 @@ def get_dashboard(
             goals_params,
         ).fetchall()
 
+        proposal_rows = conn.execute(
+            """
+            SELECT * FROM assistant_proposals
+            WHERE user_id = ? AND status = 'pending'
+            ORDER BY id DESC
+            LIMIT 6
+            """,
+            (uid,),
+        ).fetchall()
+
+    pending_proposals: list[dict] = []
+    for pr in proposal_rows:
+        item = dict(pr)
+        try:
+            item["payload"] = json.loads(item.get("payload_json") or "{}")
+        except json.JSONDecodeError:
+            item["payload"] = {}
+        pending_proposals.append(item)
+
     agenda = build_agenda_snapshot(None, user_id=uid, scope=effective_scope)
     priority_tasks = (agenda["overdue_tasks"] + agenda["today_tasks"] + agenda["upcoming_tasks"])[:6]
 
@@ -125,15 +145,36 @@ def get_dashboard(
             "events_upcoming": len(agenda["upcoming_events"]),
             "interests_unread": int(interests_unread_count),
             "bills_attention": fin["overdue_count"] + fin["due_7d_count"],
+            "estimated_items": fin["estimated_count"],
+            "pending_proposals": len(pending_proposals),
         },
         "recent_whatsapp": wa_pending,
         "recent_emails": emails_unread,
         "priority_tasks": priority_tasks,
         "upcoming_events": agenda["upcoming_events"][:6],
         "goals_highlight": [_goal_enriched(r, today) for r in goal_rows],
+        "estimated_items": fin["estimated_items"],
+        "pending_proposals": pending_proposals,
         "latest_briefing": dict(briefing_row) if briefing_row else None,
         "agent_statuses": [dict(r) for r in agent_rows],
     }
+
+
+@router.get("/analytics/charts")
+def get_analytics_charts(
+    scope: str | None = None,
+    date: str | None = None,
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    uid = int(current_user["id"])
+    effective_scope = (scope or current_user.get("default_scope") or "personal").lower().strip()
+    with get_db() as conn:
+        return build_charts_payload(
+            conn,
+            user_id=uid,
+            scope=effective_scope,
+            ref_date_str=date,
+        )
 
 
 @router.get("/analytics/dashboard")

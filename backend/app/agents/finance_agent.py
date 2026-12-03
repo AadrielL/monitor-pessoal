@@ -80,10 +80,12 @@ def compute_financial_health(
 
     pending_rows = conn.execute(
         f"""
-        SELECT id, type, amount, description, category, date, COALESCE(due_date, date) AS effective_due
+        SELECT id, type, amount, description, category, date, due_date, scope, notes,
+               is_estimated, estimated_min, estimated_max, needs_update_reason,
+               COALESCE(due_date, date) AS effective_due
         FROM transactions
         WHERE ({tx_scope_sql}) AND status = 'pending' AND type = 'expense'
-        ORDER BY effective_due ASC
+        ORDER BY effective_due ASC, id DESC
         """,
         tx_scope_params,
     ).fetchall()
@@ -91,23 +93,48 @@ def compute_financial_health(
     overdue_bills: list[dict[str, Any]] = []
     upcoming_7d_bills: list[dict[str, Any]] = []
     upcoming_30d_total = 0.0
+    estimated_items: list[dict[str, Any]] = []
+    estimated_total = 0.0
+    pending_confirmed_total = 0.0
 
     for row in pending_rows:
         due = str(row["effective_due"] or today_iso)
         amt = float(row["amount"] or 0.0)
+        is_est = bool(row["is_estimated"])
         item = {
             "id": row["id"],
             "description": row["description"],
             "amount": round(amt, 2),
             "due_date": due,
             "category": row["category"],
+            "is_estimated": 1 if is_est else 0,
         }
         if due < today_iso:
             overdue_bills.append(item)
         elif due <= next_7_iso:
             upcoming_7d_bills.append(item)
-        if due <= next_30_iso:
+        if due <= next_30_iso or is_est:
             upcoming_30d_total += amt
+        if is_est:
+            estimated_total += amt
+            estimated_items.append(
+                {
+                    "id": row["id"],
+                    "description": row["description"],
+                    "amount": round(amt, 2),
+                    "estimated_min": row["estimated_min"],
+                    "estimated_max": row["estimated_max"],
+                    "due_date": row["due_date"] or due,
+                    "date": row["date"],
+                    "category": row["category"],
+                    "status": "pending",
+                    "scope": row["scope"],
+                    "needs_update_reason": row["needs_update_reason"] or "",
+                    "notes": row["notes"] or "",
+                }
+            )
+        else:
+            pending_confirmed_total += amt
 
     budget_rows = conn.execute(budget_sql, budget_params).fetchall()
     budgets_map = {str(r["category"]): float(r["monthly_limit"]) for r in budget_rows}
@@ -175,6 +202,11 @@ def compute_financial_health(
         score -= penalty
         factors.append(f"{over_budget_count} categoria(s) acima do orçamento")
 
+    if estimated_items:
+        factors.append(
+            f"{len(estimated_items)} débito(s) com valor estimado (R$ {estimated_total:.2f}) aguardando atualização do valor real"
+        )
+
     score = max(0, min(100, score))
     if score >= 80:
         health_label = "Excelente"
@@ -199,6 +231,11 @@ def compute_financial_health(
         "due_7d_total": round(sum(b["amount"] for b in upcoming_7d_bills), 2),
         "upcoming_7d_bills": upcoming_7d_bills,
         "due_30d_total": round(upcoming_30d_total, 2),
+        "pending_confirmed_total": round(pending_confirmed_total, 2),
+        "estimated_count": len(estimated_items),
+        "estimated_total": round(estimated_total, 2),
+        "estimated_items": estimated_items,
+        "projected_balance": round(balance - upcoming_30d_total, 2),
         "categories": categories_report,
         "score": score,
         "health_label": health_label,

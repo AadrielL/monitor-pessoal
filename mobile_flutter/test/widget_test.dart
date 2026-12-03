@@ -1,5 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monitor_pessoal/main.dart';
+import 'package:monitor_pessoal/widgets/copilot_widgets.dart';
+import 'package:monitor_pessoal/widgets/finance_charts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -46,5 +49,65 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PIN de Acesso'), findsOneWidget);
+  });
+
+  testWidgets('Renderiza graficos financeiros e card de debito estimado em amarelo', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                const CommitmentGaugeBar(
+                  commitment: {
+                    'income': 3000.0,
+                    'paid_expense': 1200.0,
+                    'pending_confirmed': 200.0,
+                    'estimated_pending': 650.0,
+                    'projected_balance': 950.0,
+                  },
+                ),
+                const CategoryDonutChart(
+                  categories: [
+                    {'category': 'Alimentação', 'spent': 800.0, 'limit': 1000.0, 'share_pct': 66.7},
+                    {'category': 'Transporte', 'spent': 400.0, 'limit': 400.0, 'share_pct': 33.3},
+                  ],
+                ),
+                const CashflowSixMonthChart(
+                  monthlyTrend: [
+                    {'label': 'Jul', 'income': 2800.0, 'expense': 1900.0, 'estimated': 0.0},
+                    {'label': 'Ago', 'income': 3000.0, 'expense': 1200.0, 'estimated': 650.0},
+                  ],
+                ),
+                const MonthlyBurnLineChart(
+                  dailyCumulative: [
+                    {'day': 1, 'cumulative_expense': 200.0, 'ideal_pace': 100.0},
+                    {'day': 2, 'cumulative_expense': 450.0, 'ideal_pace': 200.0},
+                  ],
+                ),
+                EstimatedAlertCard(
+                  tx: const {
+                    'id': 1,
+                    'description': 'Regularização / Moto apreendida',
+                    'amount': 650.0,
+                    'estimated_min': 350.0,
+                    'estimated_max': 1200.0,
+                    'needs_update_reason': 'Confirmar taxas de guincho e pátio.',
+                  },
+                  onResolve: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comprometimento & Previsão'), findsOneWidget);
+    expect(find.text('Distribuição de Gastos por Categoria'), findsOneWidget);
+    expect(find.text('Fluxo dos Últimos 6 Meses'), findsOneWidget);
+    expect(find.text('Ritmo Acumulado de Gastos no Mês'), findsOneWidget);
+    expect(find.text('ESTIMADO · ATUALIZAR'), findsOneWidget);
   });
 }

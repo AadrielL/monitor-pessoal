@@ -13,6 +13,7 @@ Bem-vindo à central de documentação do projeto **Monitor Pessoal** (v0.2.0). 
 | [ADR-001: Arquitetura Geral](adr/ADR-001-arquitetura-geral.md) | Decisão de stack base (FastAPI, SQLite WAL, IA híbrida, Flutter, VPS) | Quando houver mudança arquitetural |
 | [ADR-002: Versionamento e Esteira](adr/ADR-002-versionamento-e-esteira-commits.md) | Regras de commit, hooks Git e automação | Quando o fluxo de commit mudar |
 | [ADR-003: Modo Casal, Bancos, Voz e Biometria](adr/ADR-003-modo-casal-bancos-voz-biometria.md) | Multi-usuário Adriel/Ludmylla, Nubank automático, STT/TTS e BiometricPrompt | Quando evoluir recursos mobile/casal |
+| [ADR-004: Copiloto ReAct, Estimativas e Gráficos](adr/ADR-004-copiloto-react-propostas-e-graficos.md) | Ferramentas ReAct, débitos estimados amarelos, aprovação humana e gráficos | Quando evoluir inteligência/planejamento |
 | [Templates](templates/ADR_TEMPLATE.md) | Modelos prontos para ADR, Alteração e Sessão de Dev | Ao registrar nova decisão ou sessão |
 
 ## Guias Operacionais

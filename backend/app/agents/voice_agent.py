@@ -13,6 +13,7 @@ from ..db import get_db, utc_now_iso
 from ..services.importers import infer_category, parse_br_amount
 from .finance_agent import compute_financial_health
 from .orchestrator import PRIVATE_CHAT_KEYWORDS
+from .react_orchestrator import ReActOrchestrator
 from .tasks_agent import build_agenda_snapshot
 
 
@@ -305,6 +306,27 @@ class VoiceAssistantAgent:
             }
         return None
 
+    def _should_delegate_to_react(self, norm_text: str) -> bool:
+        return any(
+            k in norm_text
+            for k in (
+                "apreendid",
+                "apreensao",
+                "guincho",
+                "patio",
+                "debito",
+                "divida",
+                "estim",
+                "nao sei",
+                "atualiz",
+                "valor real",
+                "ficou em",
+                "aval",
+                "posso gastar",
+                "posso comprar",
+            )
+        )
+
     async def process_command(
         self,
         text: str,
@@ -319,90 +341,61 @@ class VoiceAssistantAgent:
         norm_text = _norm(text)
         now_iso = utc_now_iso()
 
-        # 1. Tenta intenções determinísticas instantâneas
-        action = (
-            self._detect_navigation_or_scope(norm_text)
-            or self._try_create_transaction(text, norm_text, uid, eff_scope, db_path)
-            or self._try_create_task(text, norm_text, uid, eff_scope, db_path)
-            or self._try_create_goal(text, norm_text, uid, eff_scope, db_path)
-            or self._try_update_profile_by_voice(text, norm_text, uid, db_path)
-        )
+        # 1. Tenta intenções determinísticas instantâneas (exceto cenários de ReAct/estimativa)
+        action = self._detect_navigation_or_scope(norm_text)
+        if action is None and not self._should_delegate_to_react(norm_text):
+            action = (
+                self._try_create_transaction(text, norm_text, uid, eff_scope, db_path)
+                or self._try_create_task(text, norm_text, uid, eff_scope, db_path)
+                or self._try_create_goal(text, norm_text, uid, eff_scope, db_path)
+                or self._try_update_profile_by_voice(text, norm_text, uid, db_path)
+            )
 
         if action is not None:
             reply = str(action["reply"])
             provider = "local-rules"
             privacy_route = "private"
-        else:
-            # 2. Conversa inteligente com perfil + contexto financeiro/sonhos/agenda
-            router = ai_router or HybridAIRouter(db_path)
             with get_db(db_path) as conn:
-                fin = compute_financial_health(conn, user_id=uid, scope=eff_scope)
-                goals = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT title, target_amount, current_amount, scope FROM goals WHERE status = 'active' ORDER BY id DESC LIMIT 4"
-                    ).fetchall()
-                ]
-            agenda = build_agenda_snapshot(db_path, user_id=uid, scope=eff_scope)
-
-            privacy_route = (
-                "private"
-                if any(k in norm_text for k in PRIVATE_CHAT_KEYWORDS) or "sonho" in norm_text or "objetivo" in norm_text
-                else "general"
-            )
-            profile_line = (
-                f"Usuário ativo: {user.get('full_name')} (chamar de {nickname}). "
-                f"Trabalho: {user.get('occupation') or 'não informado'}. "
-                f"Estuda: {'Sim (' + str(user.get('study_course') or '') + ')' if user.get('is_student') else 'Não'}. "
-                f"Rotina: {user.get('daily_routine') or 'não informada'}. "
-                f"Modo visualizado: {'Casal (conjunto)' if eff_scope == 'couple' else 'Individual'}."
-            )
-            ctx_txt = (
-                f"{profile_line}\n"
-                f"Finanças ({eff_scope}, {fin['month']}): Score {fin['score']}/100, Receitas R$ {fin['income_paid']:.2f}, "
-                f"Despesas R$ {fin['expense_paid']:.2f}, Saldo R$ {fin['balance']:.2f}.\n"
-                f"Objetivos/Sonhos ativos: {[(g['title'], g['current_amount'], g['target_amount']) for g in goals]}.\n"
-                f"Tarefas hoje/atrasadas: {[t['title'] for t in (agenda['overdue_tasks'] + agenda['today_tasks'])[:5]]}."
-            )
-
-            ai_res = await router.generate(
-                prompt=f"{ctx_txt}\n\nFala do usuário ({nickname}): {text}",
-                system_prompt=(
-                    f"Você é o assistente pessoal de voz de {nickname}. Fale sempre em PT-BR natural, "
-                    "curto e acolhedor, chamando a pessoa pelo nome quando apropriado e usando apenas dados reais."
-                ),
-                privacy=privacy_route,
-                max_tokens=360,
-            )
-            provider = ai_res["provider"]
-            if ai_res["text"]:
-                reply = ai_res["text"]
-            else:
-                scope_lbl = "do casal" if eff_scope == "couple" else "seu espaço pessoal"
-                reply = (
-                    f"Oi, {nickname}! No resumo {scope_lbl}, o saldo do mês está em R$ {fin['balance']:.2f} "
-                    f"(despesas de R$ {fin['expense_paid']:.2f} e score {fin['score']}/100). "
-                    f"Você tem {len(agenda['today_tasks'])} tarefa(s) para hoje e {len(goals)} objetivo(s) ativo(s). "
-                    "Se quiser, diga 'abrir dashboard semanal', 'modo casal' ou 'gastei 30 reais no almoço'."
+                conn.execute(
+                    "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'user', ?, 'voice', ?)",
+                    (uid, eff_scope, text, now_iso),
                 )
-            action = {"type": "none", "route": None, "params": {}, "executed": False}
+                conn.execute(
+                    "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
+                    (uid, eff_scope, reply, provider, now_iso),
+                )
+            return {
+                "ok": True,
+                "reply_text": reply,
+                "speak_text": _clean_for_speech(reply),
+                "ai_provider": provider,
+                "privacy_route": privacy_route,
+                "user_nickname": nickname,
+                "thought_steps": [],
+                "alerts": [],
+                "proposals": [],
+                "aval": None,
+                "action": action,
+            }
 
-        with get_db(db_path) as conn:
-            conn.execute(
-                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'user', ?, 'voice', ?)",
-                (uid, eff_scope, text, now_iso),
-            )
-            conn.execute(
-                "INSERT INTO chat_messages (user_id, scope, role, content, ai_provider, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
-                (uid, eff_scope, reply, provider, now_iso),
-            )
-
+        # 2. Delega perguntas compostas, aval e débitos estimados para o Orquestrador ReAct
+        react_res = await ReActOrchestrator().run(
+            text=text,
+            user=user,
+            scope=eff_scope,
+            db_path=db_path,
+            ai_router=ai_router,
+        )
         return {
             "ok": True,
-            "reply_text": reply,
-            "speak_text": _clean_for_speech(reply),
-            "ai_provider": provider,
-            "privacy_route": privacy_route,
+            "reply_text": react_res["reply_text"],
+            "speak_text": react_res["speak_text"],
+            "ai_provider": react_res["ai_provider"],
+            "privacy_route": react_res["privacy_route"],
             "user_nickname": nickname,
-            "action": action,
+            "thought_steps": react_res["thought_steps"],
+            "alerts": react_res["alerts"],
+            "proposals": react_res["proposals"],
+            "aval": react_res["aval"],
+            "action": react_res["action"],
         }
