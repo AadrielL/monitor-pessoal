@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.2.0] - 2026-12-02
+
+### Adicionado
+- **backend**: adicionar perfis Adriel e Ludmylla, modo casal/separado e onboarding — *Permitir uso conjunto ou individual pelo Adriel e pela Ludmylla Teixeira com senha propria e perfil vivo*
+
+
 ## [0.1.0] - 2026-12-02
 
 

@@ -1,14 +1,16 @@
-"""Banco SQLite com modo WAL, schema completo e seed inicial idempotente."""
+"""Banco SQLite com modo WAL, migração v0.2 multi-usuário/casal/bancos/sonhos e seeds."""
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from .config import resolve_db_path
+from .config import get_settings, resolve_db_path
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -17,8 +19,33 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    full_name TEXT NOT NULL,
+    nickname TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'partner' CHECK(role IN ('admin', 'partner', 'member')),
+    pin_hash TEXT NOT NULL,
+    is_default_pin INTEGER NOT NULL DEFAULT 1,
+    occupation TEXT NOT NULL DEFAULT '',
+    work_schedule TEXT NOT NULL DEFAULT '',
+    monthly_income_est REAL NOT NULL DEFAULT 0,
+    is_student INTEGER NOT NULL DEFAULT 0,
+    study_course TEXT NOT NULL DEFAULT '',
+    study_schedule TEXT NOT NULL DEFAULT '',
+    daily_routine TEXT NOT NULL DEFAULT '',
+    fixed_expenses_summary TEXT NOT NULL DEFAULT '',
+    interests_topics TEXT NOT NULL DEFAULT '',
+    default_scope TEXT NOT NULL DEFAULT 'personal' CHECK(default_scope IN ('personal', 'couple')),
+    share_finance_with_partner INTEGER NOT NULL DEFAULT 1,
+    onboarding_completed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS emails (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
     uid TEXT NOT NULL,
     folder TEXT NOT NULL DEFAULT 'INBOX',
     sender TEXT NOT NULL,
@@ -37,6 +64,7 @@ CREATE TABLE IF NOT EXISTS emails (
 
 CREATE TABLE IF NOT EXISTS whatsapp_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
     app_name TEXT NOT NULL DEFAULT 'WhatsApp',
     sender TEXT NOT NULL,
     group_name TEXT NOT NULL DEFAULT '',
@@ -51,8 +79,31 @@ CREATE TABLE IF NOT EXISTS whatsapp_notifications (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS bank_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal',
+    package_name TEXT NOT NULL DEFAULT '',
+    bank_name TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    parsed_type TEXT NOT NULL DEFAULT '',
+    parsed_amount REAL,
+    merchant TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ignored',
+    reason TEXT NOT NULL DEFAULT '',
+    transaction_id INTEGER,
+    fingerprint TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_bank_notifications_fp ON bank_notifications(fingerprint, created_at);
+
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
     type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
     amount REAL NOT NULL,
     description TEXT NOT NULL,
@@ -73,13 +124,18 @@ CREATE INDEX IF NOT EXISTS idx_transactions_status_due ON transactions(status, d
 
 CREATE TABLE IF NOT EXISTS budgets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    category TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
+    category TEXT NOT NULL,
     monthly_limit REAL NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    UNIQUE(category, user_id, scope)
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     due_date TEXT,
@@ -98,6 +154,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_external_id
 
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     event_date TEXT NOT NULL,
@@ -106,6 +164,45 @@ CREATE TABLE IF NOT EXISTS events (
     remind_days_before INTEGER NOT NULL DEFAULT 1,
     is_recurring_yearly INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'sonho',
+    target_amount REAL NOT NULL DEFAULT 0,
+    current_amount REAL NOT NULL DEFAULT 0,
+    target_date TEXT,
+    priority TEXT NOT NULL DEFAULT 'media',
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'completed', 'paused')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS goal_contributions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    amount REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS daily_checkins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    date TEXT NOT NULL,
+    mood TEXT NOT NULL DEFAULT 'bem',
+    energy INTEGER NOT NULL DEFAULT 3,
+    highlights TEXT NOT NULL DEFAULT '',
+    essential_notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, date)
 );
 
 CREATE TABLE IF NOT EXISTS interest_sources (
@@ -150,6 +247,8 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 
 CREATE TABLE IF NOT EXISTS briefings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal',
     briefing_date TEXT NOT NULL,
     period TEXT NOT NULL DEFAULT 'daily',
     content_md TEXT NOT NULL,
@@ -159,6 +258,8 @@ CREATE TABLE IF NOT EXISTS briefings (
 
 CREATE TABLE IF NOT EXISTS chat_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    scope TEXT NOT NULL DEFAULT 'personal',
     role TEXT NOT NULL,
     content TEXT NOT NULL,
     ai_provider TEXT NOT NULL DEFAULT 'local-rules',
@@ -173,6 +274,13 @@ INITIAL_BUDGETS = [
     ("Lazer", 300.0),
     ("Assinaturas", 150.0),
     ("Saúde", 250.0),
+]
+
+INITIAL_COUPLE_BUDGETS = [
+    ("Alimentação", 1200.0),
+    ("Passeios & Lazer", 500.0),
+    ("Casa & Contas", 1500.0),
+    ("Viagens & Sonhos", 600.0),
 ]
 
 INITIAL_INTEREST_SOURCES = [
@@ -214,12 +322,74 @@ INITIAL_INTEREST_SOURCES = [
 ]
 
 
+def hash_pin_pbkdf2(pin: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), bytes.fromhex(salt), 120_000)
+    return f"pbkdf2_sha256${salt}${dk.hex()}"
+
+
 def utc_now_iso() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def local_now() -> dt.datetime:
     return dt.datetime.now()
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return {str(r["name"]) for r in rows}
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column_name: str, column_sql: str) -> None:
+    if column_name not in _table_columns(conn, table):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column_name} {column_sql}")
+
+
+def _migrate_v02(conn: sqlite3.Connection) -> None:
+    """Migra bancos v0.1.0 existentes para o schema v0.2.0 sem perder dados."""
+    _ensure_column(conn, "emails", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "whatsapp_notifications", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "transactions", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "transactions", "scope", "TEXT NOT NULL DEFAULT 'personal'")
+    _ensure_column(conn, "tasks", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "tasks", "scope", "TEXT NOT NULL DEFAULT 'personal'")
+    _ensure_column(conn, "events", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "events", "scope", "TEXT NOT NULL DEFAULT 'personal'")
+    _ensure_column(conn, "briefings", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "briefings", "scope", "TEXT NOT NULL DEFAULT 'personal'")
+    _ensure_column(conn, "chat_messages", "user_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "chat_messages", "scope", "TEXT NOT NULL DEFAULT 'personal'")
+
+    # Migra budgets caso tenha vindo da v0.1.0 (sem user_id/scope)
+    budget_cols = _table_columns(conn, "budgets")
+    if "user_id" not in budget_cols or "scope" not in budget_cols:
+        conn.execute("ALTER TABLE budgets RENAME TO budgets_old_v01")
+        conn.execute(
+            """
+            CREATE TABLE budgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 1,
+                scope TEXT NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal', 'couple')),
+                category TEXT NOT NULL,
+                monthly_limit REAL NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(category, user_id, scope)
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO budgets (user_id, scope, category, monthly_limit, updated_at)
+            SELECT 1, 'personal', category, monthly_limit, updated_at FROM budgets_old_v01
+            """
+        )
+        conn.execute("DROP TABLE budgets_old_v01")
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_transactions_user_scope ON transactions(user_id, scope, date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_user_scope ON tasks(user_id, scope, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user_scope ON events(user_id, scope, event_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_goals_user_scope ON goals(user_id, scope, status)")
 
 
 @contextmanager
@@ -243,18 +413,21 @@ def get_db(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
 
 def init_db(db_path: str | Path | None = None) -> Path:
     path = resolve_db_path(db_path)
+    settings = get_settings(path)
     with get_db(path) as conn:
         conn.executescript(SCHEMA_SQL)
+        _migrate_v02(conn)
         now = utc_now_iso()
-        seeded = conn.execute(
+
+        seeded_v1 = conn.execute(
             "SELECT value FROM settings WHERE key = 'initial_seed_v1'"
         ).fetchone()
-        if not seeded:
+        if not seeded_v1:
             for category, limit_val in INITIAL_BUDGETS:
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO budgets (category, monthly_limit, updated_at)
-                    VALUES (?, ?, ?)
+                    INSERT OR IGNORE INTO budgets (user_id, scope, category, monthly_limit, updated_at)
+                    VALUES (1, 'personal', ?, ?, ?)
                     """,
                     (category, limit_val, now),
                 )
@@ -268,10 +441,56 @@ def init_db(db_path: str | Path | None = None) -> Path:
                     (name, url, src_type, topic, keywords, now),
                 )
             conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('initial_seed_v1', 'done', ?)",
+                (now,),
+            )
+
+        seeded_v2 = conn.execute(
+            "SELECT value FROM settings WHERE key = 'initial_users_v2'"
+        ).fetchone()
+        if not seeded_v2:
+            adriel_pin = settings.app_access_pin or "1234"
+            lud_pin = settings.partner_default_pin or "1234"
+
+            # Preserva pin_hash antigo caso exista na tabela settings
+            legacy_pin_row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'pin_hash'"
+            ).fetchone()
+            adriel_hash = (
+                str(legacy_pin_row["value"])
+                if legacy_pin_row and legacy_pin_row["value"]
+                else hash_pin_pbkdf2(adriel_pin)
+            )
+            adriel_default = 0 if legacy_pin_row else (1 if adriel_pin == "1234" else 0)
+
+            conn.execute(
                 """
-                INSERT OR REPLACE INTO settings (key, value, updated_at)
-                VALUES ('initial_seed_v1', 'done', ?)
+                INSERT OR IGNORE INTO users
+                    (slug, full_name, nickname, role, pin_hash, is_default_pin,
+                     default_scope, share_finance_with_partner, onboarding_completed, created_at, updated_at)
+                VALUES ('adriel', 'Adriel Morais', 'Adriel', 'admin', ?, ?, 'personal', 1, 0, ?, ?)
                 """,
+                (adriel_hash, adriel_default, now, now),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO users
+                    (slug, full_name, nickname, role, pin_hash, is_default_pin,
+                     default_scope, share_finance_with_partner, onboarding_completed, created_at, updated_at)
+                VALUES ('ludmylla', 'Ludmylla Teixeira', 'Ludmylla', 'partner', ?, ?, 'couple', 1, 0, ?, ?)
+                """,
+                (hash_pin_pbkdf2(lud_pin), 1 if lud_pin == "1234" else 0, now, now),
+            )
+            for category, limit_val in INITIAL_COUPLE_BUDGETS:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO budgets (user_id, scope, category, monthly_limit, updated_at)
+                    VALUES (1, 'couple', ?, ?, ?)
+                    """,
+                    (category, limit_val, now),
+                )
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('initial_users_v2', 'done', ?)",
                 (now,),
             )
     return path

@@ -37,6 +37,7 @@ class Settings:
     database_path: Path
     public_base_url: str
     app_access_pin: str
+    partner_default_pin: str
     app_secret_key: str
     webhook_token: str
     ai_mode: str
@@ -91,8 +92,13 @@ def get_settings(db_path: str | Path | None = None) -> Settings:
         app_host=os.getenv("APP_HOST", "0.0.0.0"),
         app_port=int(os.getenv("APP_PORT", "8765")),
         database_path=resolved_db,
-        public_base_url=(overrides.get("public_base_url") if "public_base_url" in overrides else os.getenv("PUBLIC_BASE_URL", "")).strip(),
+        public_base_url=(
+            overrides.get("public_base_url")
+            if "public_base_url" in overrides
+            else os.getenv("PUBLIC_BASE_URL", "")
+        ).strip(),
         app_access_pin=os.getenv("APP_ACCESS_PIN", "1234"),
+        partner_default_pin=os.getenv("PARTNER_DEFAULT_PIN", "1234"),
         app_secret_key=os.getenv("APP_SECRET_KEY", "monitor-pessoal-dev-secret-key"),
         webhook_token=os.getenv("WEBHOOK_TOKEN", ""),
         ai_mode=ai_mode,

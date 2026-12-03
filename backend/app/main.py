@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from .agents.orchestrator import OrchestratorAgent
 from .config import get_settings
 from .db import init_db
-from .routers import agenda, agents, auth, dashboard, finance, inbox, interests
+from .routers import agenda, agents, auth, dashboard, finance, inbox, interests, users
 from .version import APP_VERSION
 
 
@@ -74,6 +74,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(dashboard.router)
 app.include_router(inbox.router)
 app.include_router(finance.router)

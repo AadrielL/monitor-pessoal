@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.finance_agent import compute_financial_health
 from ..db import get_db, utc_now_iso
-from ..security import verify_session
+from ..security import get_current_user, verify_session
 from ..services.importers import import_transactions_file, infer_category
 
 router = APIRouter(prefix="/api/finance", tags=["finance"])
@@ -41,6 +41,7 @@ class TransactionUpdate(BaseModel):
 class BudgetUpsert(BaseModel):
     category: str = Field(min_length=1, max_length=60)
     monthly_limit: float = Field(ge=0)
+    scope: str = Field(default="personal", pattern="^(personal|couple)$")
 
 
 @router.get("/summary")
@@ -166,26 +167,40 @@ def delete_transaction(tx_id: int, _: str = Depends(verify_session)) -> dict:
 
 
 @router.get("/budgets")
-def list_budgets(_: str = Depends(verify_session)) -> dict:
+def list_budgets(
+    scope: str = "personal",
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    uid = 1 if scope == "couple" else int(current_user["id"])
     with get_db() as conn:
-        rows = conn.execute("SELECT * FROM budgets ORDER BY category ASC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM budgets WHERE user_id = ? AND scope = ? ORDER BY category ASC",
+            (uid, scope),
+        ).fetchall()
     return {"items": [dict(r) for r in rows]}
 
 
 @router.put("/budgets")
-def upsert_budget(body: BudgetUpsert, _: str = Depends(verify_session)) -> dict:
+def upsert_budget(
+    body: BudgetUpsert,
+    current_user: dict = Depends(get_current_user),
+) -> dict:
     now = utc_now_iso()
     cat = body.category.strip()
+    uid = 1 if body.scope == "couple" else int(current_user["id"])
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO budgets (category, monthly_limit, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit, updated_at = excluded.updated_at
+            INSERT INTO budgets (user_id, scope, category, monthly_limit, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(category, user_id, scope) DO UPDATE SET monthly_limit = excluded.monthly_limit, updated_at = excluded.updated_at
             """,
-            (cat, round(body.monthly_limit, 2), now),
+            (uid, body.scope, cat, round(body.monthly_limit, 2), now),
         )
-        row = conn.execute("SELECT * FROM budgets WHERE category = ?", (cat,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM budgets WHERE category = ? AND user_id = ? AND scope = ?",
+            (cat, uid, body.scope),
+        ).fetchone()
     return {"item": dict(row)}
 
 

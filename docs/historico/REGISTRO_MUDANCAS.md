@@ -144,3 +144,21 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/WhatsAppNotificationListener.kt`
 
 ---
+
+## [2026-12-02 23:33] `v0.2.0` — `feat(backend): adicionar perfis Adriel e Ludmylla, modo casal/separado e onboarding`
+
+- **Por quê:** Permitir uso conjunto ou individual pelo Adriel e pela Ludmylla Teixeira com senha propria e perfil vivo
+- **Como foi feito:** Criado ADR-003, migracao SQLite para users/goals/checkins/bancos, seguranca por usuario em security.py e rotas de perfis e onboarding
+- **Impacto / Verificação:** 9 arquivo(s) | pytest backend passou (14 passed, 1 warning in 5.34s)
+- **Arquivos (9):**
+  - `backend/.env.example`
+  - `backend/app/config.py`
+  - `backend/app/db.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/auth.py`
+  - `backend/app/routers/finance.py`
+  - `backend/app/routers/users.py`
+  - `backend/app/security.py`
+  - `docs/adr/ADR-003-modo-casal-bancos-voz-biometria.md`
+
+---
