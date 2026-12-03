@@ -1,0 +1,20 @@
+# Substitua monitor.seudominio.com.br pelo seu dominio apontando para a VPS Hostinger
+# (ou use :80 { ... } caso acesse temporariamente por IP HTTP sem dominio).
+# Substitua 100.X.Y.Z pelo IP Tailscale do seu PC Windows em casa.
+
+monitor.seudominio.com.br {
+    encode zstd gzip
+
+    request_body {
+        max_size 25MB
+    }
+
+    reverse_proxy http://100.X.Y.Z:8765 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+        transport http {
+            dial_timeout 10s
+            read_timeout 60s
+        }
+    }
+}

@@ -11,6 +11,9 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 
 
+
+### Infraestrutura e CI
+- **deploy**: adicionar esteira GitHub Actions para APK, deploy VPS Hostinger e guias — *Permitir build automatico dos APKs Moto E7 e Redmi na nuvem, acesso remoto seguro fora de casa e documentacao completa de uso*
 ### Testes
 - **backend**: adicionar suite automatizada de importadores, agentes e API — *Garantir confiabilidade de ingestao WhatsApp, importacao CSV/XLSX/OFX, calculo de score e roteamento IA*
 ### Adicionado

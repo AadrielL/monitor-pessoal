@@ -123,3 +123,24 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - *... e mais 9 arquivo(s)*
 
 ---
+
+## [2026-12-02 23:22] `v0.1.0` — `ci(deploy): adicionar esteira GitHub Actions para APK, deploy VPS Hostinger e guias`
+
+- **Por quê:** Permitir build automatico dos APKs Moto E7 e Redmi na nuvem, acesso remoto seguro fora de casa e documentacao completa de uso
+- **Como foi feito:** Criados workflows CI e build-android, ajuste minSdk 24 no listener Kotlin, iniciar-servidor.bat, scripts VPS Hostinger/Tailscale/SSH e guias em docs/guias/
+- **Impacto / Verificação:** 12 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (12):**
+  - `.github/workflows/build-android.yml`
+  - `.github/workflows/ci-qualidade-e-versionamento.yml`
+  - `README.md`
+  - `deploy/vps/Caddyfile`
+  - `deploy/vps/setup-vps.sh`
+  - `deploy/windows/instalar-inicializacao.ps1`
+  - `deploy/windows/tunel-vps-ssh.ps1`
+  - `docs/guias/ACESSO_REMOTO.md`
+  - `docs/guias/BUILD_APK_NUVEM.md`
+  - `docs/guias/WHATSAPP_NOTIFICACOES.md`
+  - `iniciar-servidor.bat`
+  - `mobile_flutter/android/app/src/main/kotlin/com/monitorpessoal/app/WhatsAppNotificationListener.kt`
+
+---

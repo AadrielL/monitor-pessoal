@@ -41,7 +41,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty()
+        val convTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
 
         val message = if (bigText.isNotEmpty()) bigText else text
         if (message.isEmpty()) return

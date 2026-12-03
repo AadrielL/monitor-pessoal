@@ -1,0 +1,78 @@
+name: Build Android APK (Moto E7 + Redmi)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mobile_flutter/**'
+      - '.github/workflows/build-android.yml'
+      - 'VERSION'
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Configurar Flutter 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Gerar Gradle Wrapper se ausente
+        working-directory: mobile_flutter/android
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
+
+      - name: Baixar dependências, analisar e testar Flutter
+        working-directory: mobile_flutter
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Compilar APKs por arquitetura (Moto E7 e Redmi) e Universal
+        working-directory: mobile_flutter
+        run: |
+          flutter build apk --release --split-per-abi
+          flutter build apk --release
+          mkdir -p ../dist-apks
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../dist-apks/monitor-pessoal-moto-e7-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../dist-apks/monitor-pessoal-redmi-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist-apks/monitor-pessoal-universal.apk
+
+      - name: Publicar APKs como artefatos do GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitor-pessoal-apks
+          path: dist-apks/*.apk
+
+      - name: Publicar APKs na Release (quando houver tag vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-apks/*.apk
+          generate_release_notes: true
