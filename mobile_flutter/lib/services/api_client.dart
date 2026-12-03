@@ -17,6 +17,7 @@ class ApiException implements Exception {
 class ApiClient {
   String baseUrl;
   String? token;
+  final http.Client _http = http.Client();
 
   ApiClient({required this.baseUrl, this.token});
 
@@ -601,6 +602,56 @@ class ApiClient {
         body: jsonEncode({'message': message, 'scope': scope}),
       ),
     );
+  }
+
+  Stream<Map<String, dynamic>> streamChatMessage(
+    String message, {
+    String scope = 'personal',
+  }) async* {
+    final req = http.Request('POST', _uri('/api/assistant/chat/stream'))
+      ..headers.addAll(_headers(jsonBody: true))
+      ..headers['Accept'] = 'text/event-stream'
+      ..body = jsonEncode({'message': message, 'scope': scope});
+
+    late final http.StreamedResponse streamed;
+    try {
+      streamed = await _http.send(req).timeout(const Duration(seconds: 40));
+    } on TimeoutException {
+      throw const ApiException('Tempo limite esgotado ao iniciar streaming.');
+    } on SocketException {
+      throw const ApiException('Não foi possível conectar ao servidor do PC.');
+    } catch (e) {
+      throw ApiException('Erro de streaming: $e');
+    }
+
+    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      final errBody = await streamed.stream.bytesToString();
+      throw ApiException(
+        errBody.isNotEmpty ? errBody : 'Erro HTTP ${streamed.statusCode}',
+        streamed.statusCode,
+      );
+    }
+
+    final lines = streamed.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+
+    await for (final line in lines) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      final rawJson = trimmed.substring(5).trim();
+      if (rawJson.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(rawJson);
+        if (decoded is Map<String, dynamic>) {
+          yield decoded;
+        } else if (decoded is Map) {
+          yield Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {
+        // Ignora evento malformado no fluxo
+      }
+    }
   }
 
   Future<Map<String, dynamic>> getSecurityOverview({int hours = 24}) {

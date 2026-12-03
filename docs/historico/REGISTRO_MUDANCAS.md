@@ -438,3 +438,32 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `scripts/validate_commits.py`
 
 ---
+
+## [2026-12-03 15:00] `v0.5.0` — `feat(perf): otimizar orquestrador single-pass, SSE streaming, cache e sqlite`
+
+- **Por quê:** Reduzir drasticamente a latencia do agente no Ollama local e deixar o app mais fluido inclusive no Moto E7, mantendo SQLite FTS5 no caminho quente e arquivamento frio opcional em Parquet.
+- **Como foi feito:** Eliminadas chamadas redundantes do ReAct, compactado contexto tabular com prefixo estavel de KV-cache, adicionado keep_alive/num_ctx/pool HTTP, roteamento multi-modelo 1.5b/3b, SSE streaming no backend e Flutter, BackgroundTasks, cache TTL invalidado por epoch de escrita, cache local no dashboard e script archive_cold_data.py.
+- **Impacto / Verificação:** 20 arquivo(s) | pytest backend passou (31 passed, 1 warning in 9.56s)
+- **Arquivos (20):**
+  - `backend/app/agents/react_orchestrator.py`
+  - `backend/app/agents/voice_agent.py`
+  - `backend/app/ai/prompt_engine.py`
+  - `backend/app/ai/router.py`
+  - `backend/app/config.py`
+  - `backend/app/db.py`
+  - `backend/app/main.py`
+  - `backend/app/routers/agents.py`
+  - `backend/app/routers/assistant.py`
+  - `backend/app/routers/dashboard.py`
+  - `backend/app/routers/voice.py`
+  - `backend/app/services/cache.py`
+  - `backend/tests/test_v050_performance.py`
+  - `docs/adr/ADR-005-otimizacao-latencia-sse-cache-e-arquivamento.md`
+  - `mobile_flutter/lib/screens/chat_screen.dart`
+  - `mobile_flutter/lib/screens/dashboard_screen.dart`
+  - `mobile_flutter/lib/services/api_client.dart`
+  - `mobile_flutter/lib/widgets/common_widgets.dart`
+  - `mobile_flutter/test/widget_test.dart`
+  - `scripts/archive_cold_data.py`
+
+---

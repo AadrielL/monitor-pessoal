@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import datetime as dt
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import OrchestratorAgent
 from ..agents.react_orchestrator import ReActOrchestrator
 from ..ai.router import HybridAIRouter
-from ..config import get_settings
+from ..config import get_settings, resolve_db_path
 from ..db import get_db, utc_now_iso
 from ..security import get_current_user, verify_session
+from ..services.cache import analytics_cache
 from ..services.updates import check_for_updates
 from ..version import APP_VERSION
 
@@ -121,6 +124,7 @@ def get_chat_history(
 @router.post("/assistant/chat")
 async def send_chat_message(
     body: ChatRequest,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     react = ReActOrchestrator()
@@ -128,12 +132,15 @@ async def send_chat_message(
         text=body.message.strip(),
         user=current_user,
         scope=body.scope,
+        background_tasks=background_tasks,
     )
     reply_obj = {
         "role": "assistant",
         "content": res["reply_text"],
         "ai_provider": res["ai_provider"],
         "privacy_route": res["privacy_route"],
+        "model_tier": res.get("model_tier", "fast"),
+        "latency_ms": res.get("latency_ms", 0),
         "thought_steps": res["thought_steps"],
         "alerts": res["alerts"],
         "proposals": res["proposals"],
@@ -142,6 +149,8 @@ async def send_chat_message(
     return {
         "ok": True,
         "reply": reply_obj,
+        "latency_ms": res.get("latency_ms", 0),
+        "model_tier": res.get("model_tier", "fast"),
         "thought_steps": res["thought_steps"],
         "alerts": res["alerts"],
         "proposals": res["proposals"],
@@ -203,6 +212,62 @@ async def get_system_updates(
         abi=abi,
         force=force,
     )
+
+
+@router.get("/system/performance")
+def get_system_performance(_: str = Depends(verify_session)) -> dict:
+    settings = get_settings()
+    db_file = resolve_db_path()
+    db_size_mb = round(db_file.stat().st_size / (1024 * 1024), 3) if db_file.exists() else 0.0
+    cutoff_iso = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=90)).isoformat(timespec="seconds")
+
+    with get_db() as conn:
+        chat_cnt = int(conn.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0])
+        sec_cnt = int(conn.execute("SELECT COUNT(*) FROM security_audit_logs").fetchone()[0])
+        tx_cnt = int(conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0])
+        lat_rows = conn.execute(
+            """
+            SELECT latency_ms FROM chat_messages
+            WHERE role = 'assistant' AND latency_ms > 0
+            ORDER BY id DESC LIMIT 30
+            """
+        ).fetchall()
+        cold_chat = int(
+            conn.execute("SELECT COUNT(*) FROM chat_messages WHERE created_at < ?", (cutoff_iso,)).fetchone()[0]
+        )
+        cold_sec = int(
+            conn.execute("SELECT COUNT(*) FROM security_audit_logs WHERE created_at < ?", (cutoff_iso,)).fetchone()[0]
+        )
+
+    latencies = sorted(int(r["latency_ms"]) for r in lat_rows)
+    avg_ms = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
+    p95_ms = latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))] if latencies else 0
+
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "db_size_mb": db_size_mb,
+        "counts": {
+            "chat_messages": chat_cnt,
+            "security_audit_logs": sec_cnt,
+            "transactions": tx_cnt,
+        },
+        "latency_stats": {
+            "samples": len(latencies),
+            "avg_ms": avg_ms,
+            "p95_ms": p95_ms,
+        },
+        "cache": analytics_cache.stats(),
+        "ollama_model": settings.ollama_model,
+        "ollama_fast_model": settings.ollama_fast_model,
+        "ollama_keep_alive": settings.ollama_keep_alive,
+        "ollama_num_ctx": settings.ollama_num_ctx,
+        "fast_deterministic_replies": settings.fast_deterministic_replies,
+        "archive_candidates_90d": {
+            "chat_messages": cold_chat,
+            "security_audit_logs": cold_sec,
+        },
+    }
 
 
 @router.patch("/system/settings")

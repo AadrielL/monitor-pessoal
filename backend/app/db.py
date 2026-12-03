@@ -6,11 +6,31 @@ import datetime as dt
 import hashlib
 import secrets
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 from .config import get_settings, resolve_db_path
+
+_DB_STATE_LOCK = threading.Lock()
+_WAL_INITIALIZED: set[str] = set()
+_DB_WRITE_EPOCH: dict[str, int] = {}
+
+
+def get_db_write_epoch(db_path: str | Path | None = None) -> int:
+    """Retorna o contador monotônico de escritas para invalidar caches em memória."""
+    key = str(resolve_db_path(db_path))
+    with _DB_STATE_LOCK:
+        return _DB_WRITE_EPOCH.get(key, 0)
+
+
+def bump_db_write_epoch(db_path: str | Path | None = None) -> int:
+    key = str(resolve_db_path(db_path))
+    with _DB_STATE_LOCK:
+        nxt = _DB_WRITE_EPOCH.get(key, 0) + 1
+        _DB_WRITE_EPOCH[key] = nxt
+        return nxt
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -500,18 +520,47 @@ def _migrate_v04(conn: sqlite3.Connection) -> None:
         pass
 
 
+def _migrate_v05(conn: sqlite3.Connection) -> None:
+    """Índices compostos da v0.5.0 para consultas financeiras, propostas, memórias e auditoria."""
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tx_user_scope_status_date ON transactions(user_id, scope, status, date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_proposals_user_status ON assistant_proposals(user_id, status, id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_memories_user_status ON assistant_memories(user_id, status, importance, id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_security_logs_created_sev ON security_audit_logs(created_at, severity)"
+    )
+
+
 @contextmanager
 def get_db(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
     path = resolve_db_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=5.0, check_same_thread=False)
+    key = str(path)
+    conn = sqlite3.connect(key, timeout=5.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute("PRAGMA journal_mode=WAL;")
+        with _DB_STATE_LOCK:
+            needs_wal = key not in _WAL_INITIALIZED
+            if needs_wal:
+                _WAL_INITIALIZED.add(key)
+        if needs_wal:
+            conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA temp_store=MEMORY;")
+        conn.execute("PRAGMA cache_size=-16000;")
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("PRAGMA busy_timeout=5000;")
+        changes_before = conn.total_changes
         yield conn
+        had_writes = conn.total_changes > changes_before
         conn.commit()
+        if had_writes:
+            bump_db_write_epoch(path)
     except Exception:
         conn.rollback()
         raise
@@ -527,6 +576,7 @@ def init_db(db_path: str | Path | None = None) -> Path:
         _migrate_v02(conn)
         _migrate_v03(conn)
         _migrate_v04(conn)
+        _migrate_v05(conn)
         now = utc_now_iso()
 
         seeded_v1 = conn.execute(

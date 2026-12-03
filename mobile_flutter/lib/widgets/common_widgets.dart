@@ -114,6 +114,12 @@ class EmptyStateCard extends StatelessWidget {
   }
 }
 
+String formatLatencyLabel(int ms) {
+  if (ms <= 0) return '';
+  if (ms < 1000) return '${ms}ms';
+  return '${(ms / 1000).toStringAsFixed(1)}s';
+}
+
 void showSnack(BuildContext context, String msg, {bool isError = false}) {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(

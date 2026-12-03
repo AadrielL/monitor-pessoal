@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
 from .agents.orchestrator import OrchestratorAgent
+from .ai.router import close_shared_http_client, warmup_ollama
 from .config import get_settings
 from .db import init_db
 from .routers import agenda, agents, assistant, auth, dashboard, finance, goals, inbox, interests, security, users, voice
@@ -49,16 +50,21 @@ async def lifespan(_: FastAPI):
     init_db()
     settings = get_settings()
     task: asyncio.Task[None] | None = None
+    warmup_task: asyncio.Task[None] | None = None
     disable_sched = os.getenv("DISABLE_SCHEDULER", "0").strip() == "1"
-    if not disable_sched and settings.sync_interval_minutes > 0:
-        task = asyncio.create_task(_scheduler_loop(settings.sync_interval_minutes))
+    if not disable_sched:
+        warmup_task = asyncio.create_task(warmup_ollama(settings))
+        if settings.sync_interval_minutes > 0:
+            task = asyncio.create_task(_scheduler_loop(settings.sync_interval_minutes))
     try:
         yield
     finally:
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        for bg_task in (task, warmup_task):
+            if bg_task is not None:
+                bg_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await bg_task
+        await close_shared_http_client()
 
 
 app = FastAPI(

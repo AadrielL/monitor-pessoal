@@ -10,9 +10,11 @@ from fastapi import APIRouter, Depends
 from ..agents.finance_agent import compute_financial_health
 from ..agents.orchestrator import OrchestratorAgent
 from ..agents.tasks_agent import build_agenda_snapshot
-from ..db import get_db
+from ..config import resolve_db_path
+from ..db import get_db, get_db_write_epoch
 from ..security import get_current_user
 from ..services.analytics import _goal_enriched, agenda_scope_clause, build_charts_payload, build_period_dashboard
+from ..services.cache import analytics_cache
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
@@ -168,13 +170,26 @@ def get_analytics_charts(
 ) -> dict:
     uid = int(current_user["id"])
     effective_scope = (scope or current_user.get("default_scope") or "personal").lower().strip()
+    cache_key = (
+        str(resolve_db_path()),
+        get_db_write_epoch(),
+        "charts",
+        uid,
+        effective_scope,
+        (date or dt.date.today().isoformat())[:10],
+    )
+    cached = analytics_cache.get(cache_key)
+    if cached is not None:
+        return cached
     with get_db() as conn:
-        return build_charts_payload(
+        payload = build_charts_payload(
             conn,
             user_id=uid,
             scope=effective_scope,
             ref_date_str=date,
         )
+    analytics_cache.set(cache_key, payload)
+    return payload
 
 
 @router.get("/analytics/dashboard")
@@ -186,14 +201,26 @@ def get_period_dashboard(
 ) -> dict:
     uid = int(current_user["id"])
     effective_scope = (scope or current_user.get("default_scope") or "personal").lower().strip()
-    with get_db() as conn:
-        data = build_period_dashboard(
-            conn,
-            user_id=uid,
-            scope=effective_scope,
-            period=period,
-            ref_date_str=date,
-        )
+    cache_key = (
+        str(resolve_db_path()),
+        get_db_write_epoch(),
+        "period_dashboard",
+        uid,
+        effective_scope,
+        period,
+        (date or dt.date.today().isoformat())[:10],
+    )
+    data = analytics_cache.get(cache_key)
+    if data is None:
+        with get_db() as conn:
+            data = build_period_dashboard(
+                conn,
+                user_id=uid,
+                scope=effective_scope,
+                period=period,
+                ref_date_str=date,
+            )
+        analytics_cache.set(cache_key, data)
     data["user"] = {
         "id": uid,
         "slug": current_user["slug"],

@@ -6,6 +6,12 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ## [Não Lançado]
 
+## [0.5.0] - 2026-12-03
+
+### Adicionado
+- **perf**: otimizar orquestrador single-pass, SSE streaming, cache e sqlite — *Reduzir drasticamente a latencia do agente no Ollama local e deixar o app mais fluido inclusive no Moto E7, mantendo SQLite FTS5 no caminho quente e arquivamento frio opcional em Parquet.*
+
+
 ## [0.4.1] - 2026-12-03
 
 ### Adicionado

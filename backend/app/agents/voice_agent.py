@@ -334,6 +334,7 @@ class VoiceAssistantAgent:
         scope: str = "personal",
         db_path: str | Path | None = None,
         ai_router: HybridAIRouter | None = None,
+        background_tasks: Any = None,
     ) -> dict[str, Any]:
         uid = int(user["id"])
         nickname = str(user.get("nickname") or user.get("full_name") or "você")
@@ -385,6 +386,8 @@ class VoiceAssistantAgent:
             scope=eff_scope,
             db_path=db_path,
             ai_router=ai_router,
+            background_tasks=background_tasks,
+            is_voice=True,
         )
         return {
             "ok": True,
@@ -392,6 +395,8 @@ class VoiceAssistantAgent:
             "speak_text": react_res["speak_text"],
             "ai_provider": react_res["ai_provider"],
             "privacy_route": react_res["privacy_route"],
+            "model_tier": react_res.get("model_tier", "fast"),
+            "latency_ms": react_res.get("latency_ms", 0),
             "user_nickname": nickname,
             "thought_steps": react_res["thought_steps"],
             "alerts": react_res["alerts"],

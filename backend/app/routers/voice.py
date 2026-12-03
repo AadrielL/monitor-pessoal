@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 from ..agents.voice_agent import VoiceAssistantAgent
@@ -23,6 +23,7 @@ class VoiceCommandRequest(BaseModel):
 @router.post("/assistant/voice-command")
 async def handle_voice_command(
     body: VoiceCommandRequest,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     agent = VoiceAssistantAgent()
@@ -30,6 +31,7 @@ async def handle_voice_command(
         text=body.text.strip(),
         user=current_user,
         scope=body.scope,
+        background_tasks=background_tasks,
     )
 
 

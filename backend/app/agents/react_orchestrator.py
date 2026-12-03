@@ -8,6 +8,7 @@ import re
 import sqlite3
 import time
 import unicodedata
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from ..ai.prompt_engine import (
     maybe_roll_conversation_summary,
 )
 from ..ai.router import HybridAIRouter
+from ..config import get_settings
 from ..db import get_db, utc_now_iso
 from ..services.analytics import build_charts_payload
 from ..services.importers import infer_category, parse_br_amount
@@ -597,8 +599,103 @@ def reject_proposal(
     return {"ok": True, "proposal": _row_to_proposal(updated)}
 
 
+def finalize_interaction_background(
+    db_path: str | Path | None,
+    uid: int,
+    write_scope: str,
+    user_msg_id: int | None,
+    assistant_msg_id: int | None,
+    user_text: str,
+    reply_text: str,
+) -> None:
+    """Executa pós-processamento pesado (persona, FTS5 e resumo rolante) fora da latência de resposta."""
+    try:
+        with get_db(db_path) as conn:
+            evolve_user_persona(conn, uid, user_text, write_scope)
+            if user_msg_id:
+                index_chat_message_fts(conn, int(user_msg_id), uid, user_text)
+            if assistant_msg_id:
+                index_chat_message_fts(conn, int(assistant_msg_id), uid, reply_text)
+            maybe_roll_conversation_summary(conn, uid, write_scope)
+    except Exception:
+        pass
+
+
 class ReActOrchestrator:
-    """Orquestrador ReAct: analisa contexto via ferramentas Python e propõe ações com confirmação humana."""
+    """Orquestrador ReAct single-pass: executa ferramentas Python e sintetiza com streaming/tiering."""
+
+    def _choose_llm_tier(
+        self,
+        settings_fast_rules: bool,
+        norm_text: str,
+        has_proposals: bool,
+        is_voice: bool = False,
+    ) -> tuple[str, int]:
+        planning_words = (
+            "planej",
+            "estrateg",
+            "compar",
+            "detalh",
+            "passo a passo",
+            "explica",
+            "invest",
+            "renegoci",
+            "quitar tudo",
+            "proximos meses",
+        )
+        ultra_simple_checks = (
+            "qual meu saldo",
+            "qual e meu saldo",
+            "meu saldo",
+            "saldo atual",
+            "o que esta estimado",
+            "o que falta atualizar",
+            "status financeiro",
+        )
+        if (
+            settings_fast_rules
+            and not has_proposals
+            and len(norm_text) <= 48
+            and any(norm_text == p or norm_text.startswith(p) for p in ultra_simple_checks)
+            and not any(pw in norm_text for pw in planning_words)
+        ):
+            return "deterministic", 0
+
+        if len(norm_text) >= 140 or any(pw in norm_text for pw in planning_words):
+            return "deep", 360
+
+        return "fast", (220 if is_voice else 260)
+
+    def _build_compact_context(
+        self,
+        nickname: str,
+        eff_scope: str,
+        intent_label: str,
+        aval: dict[str, Any] | None,
+        alerts: list[dict[str, Any]],
+        proposals: list[dict[str, Any]],
+        tool_observations: list[str],
+    ) -> str:
+        """Gera contexto tabular compacto (~150-220 tokens) em vez de JSON bruto."""
+        scope_lbl = "Casal" if eff_scope == "couple" else ("Todos" if eff_scope == "all" else "Pessoal")
+        lines = [f"Usuario={nickname} | Modo={scope_lbl} | Intencao={intent_label}"]
+        if aval:
+            lines.append(
+                f"Aval={aval['verdict'].upper()} | Saldo=R$ {aval['current_balance']:.2f} | "
+                f"Previsto=R$ {aval['projected_after_extra']:.2f} | Score={aval['score']}/100 | "
+                f"Estimados={aval['estimated_count']} (R$ {aval['estimated_total']:.2f}) | "
+                f"Atrasos={aval['overdue_count']}"
+            )
+        if alerts:
+            short_alerts = " ; ".join(f"{a['title']}: {str(a.get('detail', ''))[:80]}" for a in alerts[:4])
+            lines.append(f"Alertas=[{short_alerts}]")
+        if proposals:
+            short_props = " ; ".join(f"{p['title']} ({p['summary'][:70]})" for p in proposals[:3])
+            lines.append(f"Propostas_Pendentes=[{short_props}]")
+        if tool_observations:
+            obs_text = " ".join(tool_observations)[:450]
+            lines.append(f"Dados_Python={obs_text}")
+        return "\n".join(lines)
 
     def _match_estimated_item(self, norm_text: str, estimated_items: list[dict[str, Any]]) -> dict[str, Any] | None:
         if not estimated_items:
@@ -629,15 +726,14 @@ class ReActOrchestrator:
         except json.JSONDecodeError:
             return None
 
-    async def run(
+    def _prepare_turn(
         self,
         text: str,
         user: dict[str, Any],
         scope: str = "personal",
         db_path: str | Path | None = None,
-        ai_router: HybridAIRouter | None = None,
+        is_voice: bool = False,
     ) -> dict[str, Any]:
-        t0 = time.perf_counter()
         uid = int(user["id"])
         nickname = str(user.get("nickname") or user.get("full_name") or "você")
         read_scope = scope if scope in {"personal", "couple", "all"} else "personal"
@@ -646,6 +742,7 @@ class ReActOrchestrator:
         norm_text = _norm(text)
         now_iso = utc_now_iso()
         today_iso = dt.date.today().isoformat()
+        settings = get_settings(db_path)
 
         thought_steps: list[dict[str, str]] = []
         proposals: list[dict[str, Any]] = []
@@ -735,7 +832,7 @@ class ReActOrchestrator:
                     )
                     aval = tool_simulate_financial_aval(conn, uid, eff_scope, extra_expense=0.0)
                     tool_observations.append(
-                        f"Proposta de atualização criada para '{target['description']}': de R$ {float(target['amount']):.2f} para R$ {extracted_amt:.2f}."
+                        f"Proposta de atualização para '{target['description']}': de R$ {float(target['amount']):.2f} para R$ {extracted_amt:.2f}."
                     )
 
             elif is_debt_event or (is_uncertainty and any(k in norm_text for k in ("debito", "gasto", "conta", "pagar", "moto", "carro"))):
@@ -750,8 +847,8 @@ class ReActOrchestrator:
                         "tool": "simulate_financial_aval",
                         "label": "Analisar impacto no saldo e orçamento",
                         "observation": (
-                            f"Saldo atual R$ {aval['current_balance']:.2f}; com mais R$ {eff_amount:.2f}, "
-                            f"saldo previsto fica em R$ {aval['projected_after_extra']:.2f} (Veredicto: {aval['verdict'].upper()})."
+                            f"Saldo R$ {aval['current_balance']:.2f}; com +R$ {eff_amount:.2f}, "
+                            f"previsto R$ {aval['projected_after_extra']:.2f} ({aval['verdict'].upper()})."
                         ),
                     }
                 )
@@ -818,11 +915,11 @@ class ReActOrchestrator:
                             "level": "warning",
                             "tx_id": None,
                             "title": "Ficará em amarelo até confirmar o valor real",
-                            "detail": f"Estimativa sugerida: R$ {eff_amount:.2f} (faixa R$ {est_meta['estimated_min']:.0f}–R$ {est_meta['estimated_max']:.0f}). Se já souber o valor, edite no card abaixo antes de confirmar.",
+                            "detail": f"Estimativa sugerida: R$ {eff_amount:.2f} (faixa R$ {est_meta['estimated_min']:.0f}–R$ {est_meta['estimated_max']:.0f}).",
                         }
                     )
                 tool_observations.append(
-                    f"Saldo atual R$ {aval['current_balance']:.2f}, impacto previsto R$ {aval['projected_after_extra']:.2f}. Proposta preparada para confirmação."
+                    f"Saldo R$ {aval['current_balance']:.2f}, impacto previsto R$ {aval['projected_after_extra']:.2f}. Proposta aguardando aprovação."
                 )
 
             elif is_aval_request:
@@ -838,8 +935,8 @@ class ReActOrchestrator:
                         "tool": "simulate_financial_aval",
                         "label": "Calcular Aval Financeiro",
                         "observation": (
-                            f"Veredicto {aval['verdict'].upper()} | Saldo: R$ {aval['current_balance']:.2f} | "
-                            f"Previsto: R$ {aval['projected_balance']:.2f} | Estimados amarelos: {aval['estimated_count']}."
+                            f"Veredicto {aval['verdict'].upper()} | Saldo R$ {aval['current_balance']:.2f} | "
+                            f"Previsto R$ {aval['projected_balance']:.2f} | Estimados: {aval['estimated_count']}."
                         ),
                     }
                 )
@@ -847,7 +944,7 @@ class ReActOrchestrator:
                     {
                         "tool": "analyze_categories_and_trends",
                         "label": "Analisar categorias e orçamento",
-                        "observation": f"{len(charts['category_breakdown'])} categoria(s) analisada(s), Score {aval['score']}/100.",
+                        "observation": f"{len(charts['category_breakdown'])} categoria(s), Score {aval['score']}/100.",
                     }
                 )
                 if memories:
@@ -855,7 +952,7 @@ class ReActOrchestrator:
                         {
                             "tool": "search_memories",
                             "label": "Consultar memória financeira",
-                            "observation": f"{len(memories)} ponto(s) ativo(s): {memories[0]['content'][:90]}",
+                            "observation": f"{len(memories)} ponto(s): {memories[0]['content'][:80]}",
                         }
                     )
                 tool_observations.append(
@@ -864,9 +961,13 @@ class ReActOrchestrator:
                 )
 
             else:
-                # Loop ReAct limitado (até 2 passos de ferramentas) para perguntas abertas
-                router = ai_router or HybridAIRouter(db_path)
-                aval = tool_simulate_financial_aval(conn, uid, eff_scope, extra_expense=0.0)
+                # Execução ReAct single-pass determinística em Python (~2 ms, sem chamadas extras ao LLM)
+                extra_val = (
+                    extracted_amt
+                    if extracted_amt and any(k in norm_text for k in ("gastar", "comprar", "pagar", "parcela", "investir", "custa"))
+                    else 0.0
+                )
+                aval = tool_simulate_financial_aval(conn, uid, eff_scope, extra_expense=extra_val)
                 alerts.extend(aval["warnings"])
                 charts = build_charts_payload(conn, uid, scope=eff_scope)
                 memories = tool_search_memories(conn, uid, text)
@@ -882,65 +983,26 @@ class ReActOrchestrator:
                     {
                         "tool": "get_financial_overview",
                         "label": "Consultar finanças e alertas",
-                        "observation": f"Saldo R$ {aval['current_balance']:.2f}, Previsto R$ {aval['projected_balance']:.2f}, Estimados: {aval['estimated_count']}.",
+                        "observation": (
+                            f"Saldo R$ {aval['current_balance']:.2f}, Previsto R$ {aval['projected_after_extra']:.2f}, "
+                            f"Estimados: {aval['estimated_count']}."
+                        ),
                     }
                 )
-
-                react_tools_desc = (
-                    "Ferramentas disponíveis (somente consulta): "
-                    "1) simulate_financial_aval(extra_expense) "
-                    "2) analyze_categories_and_trends() "
-                    "3) get_goals_and_agenda()"
-                )
-                react_obs_extra: list[str] = []
-                is_private_query = any(k in norm_text for k in PRIVATE_CHAT_KEYWORDS) or any(
-                    k in norm_text for k in ("sonho", "objetivo", "meta", "financa", "orcamento", "gasto")
-                )
-                if is_private_query:
-                    for _ in range(2):
-                        probe_prompt = (
-                            f"Pergunta de {nickname} ({eff_scope}): {text}\n"
-                            f"{react_tools_desc}\n"
-                            f"Observações atuais: Aval={aval['verdict']}, Saldo={aval['current_balance']}, Previsto={aval['projected_balance']}, "
-                            f"Estimados={aval['estimated_count']} (R$ {aval['estimated_total']}).\n"
-                            "Se precisar consultar ferramenta extra, responda APENAS JSON: "
-                            '{"thought": "...", "tool": "nome", "args": {"extra_expense": 0}}. '
-                            'Se já tiver os dados, responda JSON: {"thought": "...", "final_ready": true}.'
-                        )
-                        step_res = await router.generate(
-                            prompt=probe_prompt,
-                            system_prompt="Você é um orquestrador ReAct financeiro conciso.",
-                            privacy="private",
-                            max_tokens=160,
-                        )
-                        parsed_step = self._try_bounded_react_json(step_res.get("text") or "")
-                        if not parsed_step or parsed_step.get("final_ready"):
-                            break
-                        t_name = str(parsed_step.get("tool") or "")
-                        t_args = parsed_step.get("args") if isinstance(parsed_step.get("args"), dict) else {}
-                        if t_name == "simulate_financial_aval":
-                            sim = tool_simulate_financial_aval(conn, uid, eff_scope, extra_expense=float(t_args.get("extra_expense") or 0.0))
-                            obs = f"Simulação extra R$ {sim['extra_expense']:.2f} -> previsto R$ {sim['projected_after_extra']:.2f} ({sim['verdict']})."
-                            thought_steps.append({"tool": t_name, "label": "Simular cenário financeiro", "observation": obs})
-                            react_obs_extra.append(obs)
-                        elif t_name == "analyze_categories_and_trends":
-                            top = ", ".join(f"{c['category']}: R$ {c['spent']:.2f}" for c in charts["category_breakdown"][:4])
-                            obs = f"Categorias: {top or 'sem gastos'}."
-                            thought_steps.append({"tool": t_name, "label": "Analisar categorias", "observation": obs})
-                            react_obs_extra.append(obs)
-                        elif t_name == "get_goals_and_agenda":
-                            obs = f"Metas ativas: {len(goals)}; Tarefas hoje: {len(agenda['today_tasks'])}."
-                            thought_steps.append({"tool": t_name, "label": "Consultar metas e agenda", "observation": obs})
-                            react_obs_extra.append(obs)
-                        else:
-                            break
-
-                tool_observations.extend(react_obs_extra)
-                tool_observations.append(
-                    f"Metas: {[(g['title'], g['current_amount'], g['target_amount']) for g in goals]}. "
-                    f"Memórias ativas: {[m['content'] for m in memories]}. "
-                    f"Tarefas pendentes hoje: {[t['title'] for t in agenda['today_tasks'][:4]]}."
-                )
+                if charts["category_breakdown"]:
+                    top = ", ".join(f"{c['category']}: R$ {c['spent']:.2f}" for c in charts["category_breakdown"][:3])
+                    cat_obs = f"Top categorias: {top}."
+                    thought_steps.append({"tool": "analyze_categories_and_trends", "label": "Analisar categorias", "observation": cat_obs})
+                    tool_observations.append(cat_obs)
+                if goals or agenda["today_tasks"]:
+                    ga_obs = (
+                        f"Metas ({len(goals)}): {', '.join(g['title'] for g in goals[:3]) or 'nenhuma'}; "
+                        f"Tarefas hoje: {len(agenda['today_tasks'])}."
+                    )
+                    thought_steps.append({"tool": "get_goals_and_agenda", "label": "Consultar metas e agenda", "observation": ga_obs})
+                    tool_observations.append(ga_obs)
+                if memories:
+                    tool_observations.append(f"Memórias: {', '.join(m['content'][:60] for m in memories[:2])}.")
 
             # Deduplica alertas por título
             dedup_alerts: list[dict[str, Any]] = []
@@ -951,7 +1013,6 @@ class ReActOrchestrator:
                     dedup_alerts.append(a)
             alerts = dedup_alerts
 
-            evolve_user_persona(conn, uid, text, write_scope)
             adaptive_system_prompt = build_adaptive_system_prompt(
                 conn,
                 user,
@@ -969,8 +1030,6 @@ class ReActOrchestrator:
                 else ("aval_request" if is_aval_request else "open_query")
             )
         )
-
-        # Síntese final com IA Híbrida (Ollama para privado / Hybrid para geral) usando dados reais do Python
         privacy_route = (
             "private"
             if any(k in norm_text for k in PRIVATE_CHAT_KEYWORDS)
@@ -980,47 +1039,58 @@ class ReActOrchestrator:
             or bool(proposals)
             else "general"
         )
-        router = ai_router or HybridAIRouter(db_path)
-        context_summary = "\n".join(
-            [
-                f"Usuário: {nickname} | Modo: {'Casal' if eff_scope == 'couple' else 'Pessoal'}",
-                f"Passos executados: {json.dumps(thought_steps, ensure_ascii=False)}",
-                f"Alertas: {json.dumps(alerts, ensure_ascii=False)}",
-                f"Propostas aguardando confirmação humana: {[p['title'] for p in proposals]}",
-                f"Aval: {json.dumps(aval, ensure_ascii=False) if aval else 'N/A'}",
-                f"Observações: {' '.join(tool_observations)}",
-            ]
+        tier, max_tokens = self._choose_llm_tier(
+            settings.fast_deterministic_replies,
+            norm_text,
+            has_proposals=bool(proposals),
+            is_voice=is_voice,
         )
-
-        ai_res = await router.generate(
-            prompt=f"{context_summary}\n\nMensagem do usuário ({nickname}): {text}",
-            system_prompt=adaptive_system_prompt,
-            privacy=privacy_route,
-            max_tokens=420,
+        compact_context = self._build_compact_context(
+            nickname=nickname,
+            eff_scope=eff_scope,
+            intent_label=intent_label,
+            aval=aval,
+            alerts=alerts,
+            proposals=proposals,
+            tool_observations=tool_observations,
         )
-        provider = ai_res["provider"]
+        return {
+            "uid": uid,
+            "nickname": nickname,
+            "eff_scope": eff_scope,
+            "write_scope": write_scope,
+            "now_iso": now_iso,
+            "thought_steps": thought_steps,
+            "proposals": proposals,
+            "alerts": alerts,
+            "aval": aval,
+            "intent_label": intent_label,
+            "privacy_route": privacy_route,
+            "tier": tier,
+            "max_tokens": max_tokens,
+            "adaptive_system_prompt": adaptive_system_prompt,
+            "compact_context": compact_context,
+        }
 
-        if ai_res["text"]:
-            reply = ai_res["text"]
-        else:
-            reply = self._build_deterministic_reply(
-                nickname=nickname,
-                eff_scope=eff_scope,
-                proposals=proposals,
-                alerts=alerts,
-                aval=aval,
-            )
-
-        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+    def _persist_and_schedule_postprocess(
+        self,
+        db_path: str | Path | None,
+        prepared: dict[str, Any],
+        user_text: str,
+        reply: str,
+        provider: str,
+        latency_ms: int,
+        background_tasks: Any = None,
+    ) -> None:
         meta_json = json.dumps(
             {
-                "thought_steps": [s.get("tool") for s in thought_steps],
-                "alerts_count": len(alerts),
-                "proposals_count": len(proposals),
+                "thought_steps": [s.get("tool") for s in prepared["thought_steps"]],
+                "alerts_count": len(prepared["alerts"]),
+                "proposals_count": len(prepared["proposals"]),
+                "model_tier": prepared["tier"],
             },
             ensure_ascii=False,
         )
-
         with get_db(db_path) as conn:
             u_cur = conn.execute(
                 """
@@ -1028,7 +1098,15 @@ class ReActOrchestrator:
                     (user_id, scope, role, content, ai_provider, metadata_json, intent, privacy_route, latency_ms, created_at)
                 VALUES (?, ?, 'user', ?, 'react', '{}', ?, ?, ?, ?)
                 """,
-                (uid, eff_scope, text, intent_label, privacy_route, latency_ms, now_iso),
+                (
+                    prepared["uid"],
+                    prepared["eff_scope"],
+                    user_text,
+                    prepared["intent_label"],
+                    prepared["privacy_route"],
+                    latency_ms,
+                    prepared["now_iso"],
+                ),
             )
             a_cur = conn.execute(
                 """
@@ -1036,26 +1114,227 @@ class ReActOrchestrator:
                     (user_id, scope, role, content, ai_provider, metadata_json, intent, privacy_route, latency_ms, created_at)
                 VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (uid, eff_scope, reply, provider, meta_json, intent_label, privacy_route, latency_ms, now_iso),
+                (
+                    prepared["uid"],
+                    prepared["eff_scope"],
+                    reply,
+                    provider,
+                    meta_json,
+                    prepared["intent_label"],
+                    prepared["privacy_route"],
+                    latency_ms,
+                    prepared["now_iso"],
+                ),
             )
-            if u_cur.lastrowid:
-                index_chat_message_fts(conn, int(u_cur.lastrowid), uid, text)
-            if a_cur.lastrowid:
-                index_chat_message_fts(conn, int(a_cur.lastrowid), uid, reply)
-            maybe_roll_conversation_summary(conn, uid, write_scope)
+            user_msg_id = int(u_cur.lastrowid) if u_cur.lastrowid else None
+            assistant_msg_id = int(a_cur.lastrowid) if a_cur.lastrowid else None
+
+        if background_tasks is not None and hasattr(background_tasks, "add_task"):
+            background_tasks.add_task(
+                finalize_interaction_background,
+                db_path,
+                prepared["uid"],
+                prepared["write_scope"],
+                user_msg_id,
+                assistant_msg_id,
+                user_text,
+                reply,
+            )
+        else:
+            finalize_interaction_background(
+                db_path,
+                prepared["uid"],
+                prepared["write_scope"],
+                user_msg_id,
+                assistant_msg_id,
+                user_text,
+                reply,
+            )
+
+    async def run(
+        self,
+        text: str,
+        user: dict[str, Any],
+        scope: str = "personal",
+        db_path: str | Path | None = None,
+        ai_router: HybridAIRouter | None = None,
+        background_tasks: Any = None,
+        is_voice: bool = False,
+    ) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        prepared = self._prepare_turn(
+            text=text,
+            user=user,
+            scope=scope,
+            db_path=db_path,
+            is_voice=is_voice,
+        )
+
+        if prepared["tier"] == "deterministic":
+            provider = "fast-rules"
+            reply = self._build_deterministic_reply(
+                nickname=prepared["nickname"],
+                eff_scope=prepared["eff_scope"],
+                proposals=prepared["proposals"],
+                alerts=prepared["alerts"],
+                aval=prepared["aval"],
+            )
+        else:
+            router = ai_router or HybridAIRouter(db_path)
+            ai_res = await router.generate(
+                prompt=f"{prepared['compact_context']}\n\nMensagem ({prepared['nickname']}): {text}",
+                system_prompt=prepared["adaptive_system_prompt"],
+                privacy=prepared["privacy_route"],
+                max_tokens=prepared["max_tokens"],
+                tier=prepared["tier"],
+            )
+            provider = ai_res["provider"]
+            reply = ai_res["text"] or self._build_deterministic_reply(
+                nickname=prepared["nickname"],
+                eff_scope=prepared["eff_scope"],
+                proposals=prepared["proposals"],
+                alerts=prepared["alerts"],
+                aval=prepared["aval"],
+            )
+
+        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        self._persist_and_schedule_postprocess(
+            db_path=db_path,
+            prepared=prepared,
+            user_text=text,
+            reply=reply,
+            provider=provider,
+            latency_ms=latency_ms,
+            background_tasks=background_tasks,
+        )
 
         return {
             "ok": True,
             "reply_text": reply,
             "speak_text": _clean_for_speech(reply),
             "ai_provider": provider,
-            "privacy_route": privacy_route,
-            "user_nickname": nickname,
-            "thought_steps": thought_steps,
-            "alerts": alerts,
-            "proposals": proposals,
-            "aval": aval,
+            "privacy_route": prepared["privacy_route"],
+            "model_tier": prepared["tier"],
+            "latency_ms": latency_ms,
+            "ttft_ms": latency_ms,
+            "user_nickname": prepared["nickname"],
+            "thought_steps": prepared["thought_steps"],
+            "alerts": prepared["alerts"],
+            "proposals": prepared["proposals"],
+            "aval": prepared["aval"],
             "action": {"type": "react_copilot", "route": None, "params": {}, "executed": False},
+        }
+
+    async def stream_run(
+        self,
+        text: str,
+        user: dict[str, Any],
+        scope: str = "personal",
+        db_path: str | Path | None = None,
+        ai_router: HybridAIRouter | None = None,
+        background_tasks: Any = None,
+        is_voice: bool = False,
+    ) -> AsyncIterator[dict[str, Any]]:
+        t0 = time.perf_counter()
+        prepared = self._prepare_turn(
+            text=text,
+            user=user,
+            scope=scope,
+            db_path=db_path,
+            is_voice=is_voice,
+        )
+
+        yield {
+            "type": "meta",
+            "intent": prepared["intent_label"],
+            "model_tier": prepared["tier"],
+            "privacy_route": prepared["privacy_route"],
+            "thought_steps": prepared["thought_steps"],
+            "alerts": prepared["alerts"],
+            "proposals": prepared["proposals"],
+            "aval": prepared["aval"],
+        }
+
+        ttft_ms: int | None = None
+        provider = "local-rules"
+        chunks: list[str] = []
+
+        if prepared["tier"] == "deterministic":
+            provider = "fast-rules"
+            det = self._build_deterministic_reply(
+                nickname=prepared["nickname"],
+                eff_scope=prepared["eff_scope"],
+                proposals=prepared["proposals"],
+                alerts=prepared["alerts"],
+                aval=prepared["aval"],
+            )
+            ttft_ms = max(1, int((time.perf_counter() - t0) * 1000))
+            chunks.append(det)
+            yield {"type": "token", "text": det, "provider": provider}
+        else:
+            router = ai_router or HybridAIRouter(db_path)
+            prompt_str = f"{prepared['compact_context']}\n\nMensagem ({prepared['nickname']}): {text}"
+            async for evt in router.stream_generate(
+                prompt=prompt_str,
+                system_prompt=prepared["adaptive_system_prompt"],
+                privacy=prepared["privacy_route"],
+                max_tokens=prepared["max_tokens"],
+                tier=prepared["tier"],
+            ):
+                piece = str(evt.get("text") or "")
+                if not piece:
+                    continue
+                if ttft_ms is None:
+                    ttft_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                provider = str(evt.get("provider") or provider)
+                chunks.append(piece)
+                yield {"type": "token", "text": piece, "provider": provider}
+
+            if not chunks:
+                provider = "local-rules"
+                det = self._build_deterministic_reply(
+                    nickname=prepared["nickname"],
+                    eff_scope=prepared["eff_scope"],
+                    proposals=prepared["proposals"],
+                    alerts=prepared["alerts"],
+                    aval=prepared["aval"],
+                )
+                ttft_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                chunks.append(det)
+                yield {"type": "token", "text": det, "provider": provider}
+
+        reply = "".join(chunks).strip()
+        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        self._persist_and_schedule_postprocess(
+            db_path=db_path,
+            prepared=prepared,
+            user_text=text,
+            reply=reply,
+            provider=provider,
+            latency_ms=latency_ms,
+            background_tasks=background_tasks,
+        )
+
+        reply_obj = {
+            "role": "assistant",
+            "content": reply,
+            "ai_provider": provider,
+            "privacy_route": prepared["privacy_route"],
+            "model_tier": prepared["tier"],
+            "latency_ms": latency_ms,
+            "ttft_ms": ttft_ms or latency_ms,
+            "thought_steps": prepared["thought_steps"],
+            "alerts": prepared["alerts"],
+            "proposals": prepared["proposals"],
+            "aval": prepared["aval"],
+        }
+        yield {
+            "type": "done",
+            "reply": reply_obj,
+            "ai_provider": provider,
+            "model_tier": prepared["tier"],
+            "latency_ms": latency_ms,
+            "ttft_ms": ttft_ms or latency_ms,
         }
 
     def _build_deterministic_reply(

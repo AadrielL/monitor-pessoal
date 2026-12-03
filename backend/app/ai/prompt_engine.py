@@ -279,24 +279,21 @@ def build_adaptive_system_prompt(
         (uid,),
     ).fetchone()
     ctx_hits = search_chat_context(conn, uid, query, limit=3) if query else []
-    ctx_str = " | ".join(f"{h['role']}: {str(h['content'])[:90]}" for h in ctx_hits)
+    ctx_str = " | ".join(f"{h['role']}: {str(h['content'])[:80]}" for h in ctx_hits)
 
+    # Prefixo estático primeiro para maximizar reuso de KV-cache no Ollama
     lines = [
         f"1) PAPEL & PERFIL ({agent_role}): Você é o copiloto pessoal de {nickname} ({'Modo Casal' if scope == 'couple' else 'Espaço Individual'}).",
         f"   Perfil fixo: Trabalho={occupation} | Estudos={study_info} | Rotina={routine}.",
-        f"   Características aprendidas (evolutivas): {traits_str}.",
-        f"2) CONTEXTO RECUPERADO: Memórias ativas=[{memories_str}].",
+        "2) PROTOCOLO ANTI-ALUCINAÇÃO: Cite APENAS números reais vindos das ferramentas Python. Nunca invente valores.",
+        "   Estruture quando útil em: Fatos atuais, Alertas Amarelos (se houver estimativas) e Próximo Passo sugerido.",
+        "   APROVAÇÃO HUMANA & TOM SAUDÁVEL: Responda em PT-BR acolhedor, direto e construtivo (2 a 5 frases). "
+        "Nunca grave alterações financeiras sem confirmação humana nos cartões de proposta e sempre lembre débitos em amarelo pendentes.",
+        f"3) PERSONA EVOLUTIVA: {traits_str}.",
+        f"4) CONTEXTO DINÂMICO: Memórias ativas=[{memories_str}].",
     ]
     if last_summary:
-        lines.append(f"   Resumo de histórico recente: {last_summary['summary_text']}")
+        lines.append(f"   Resumo recente: {last_summary['summary_text']}")
     if ctx_str:
-        lines.append(f"   Trechos relevantes anteriores (FTS5): {ctx_str}")
-    lines.extend(
-        [
-            "3) PROTOCOLO ANTI-ALUCINAÇÃO: Cite APENAS números reais vindos das ferramentas Python. Nunca invente valores.",
-            "   Estruture quando útil em: Fatos atuais, Alertas Amarelos (se houver estimativas) e Próximo Passo sugerido.",
-            "4) APROVAÇÃO HUMANA & TOM SAUDÁVEL: Responda em PT-BR acolhedor, direto e construtivo (3 a 6 frases). "
-            "Nunca grave alterações financeiras sem confirmação humana nos cartões de proposta e sempre lembre débitos em amarelo pendentes.",
-        ]
-    )
+        lines.append(f"   Trechos anteriores (FTS5): {ctx_str}")
     return "\n".join(lines)

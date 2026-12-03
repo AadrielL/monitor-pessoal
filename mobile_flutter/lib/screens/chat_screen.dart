@@ -84,23 +84,127 @@ class _ChatScreenState extends State<ChatScreen> {
       _messages = [
         ..._messages,
         {'role': 'user', 'content': text, 'ai_provider': 'user'},
+        {
+          'role': 'assistant',
+          'content': '',
+          'ai_provider': 'conectando...',
+          'streaming': true,
+          'thought_steps': <dynamic>[],
+          'alerts': <dynamic>[],
+          'proposals': <dynamic>[],
+        },
       ];
     });
+    final assistantIdx = _messages.length - 1;
     _scrollToBottom();
 
+    final buffer = StringBuffer();
+    var receivedDone = false;
+
     try {
-      final res = await widget.api.sendChatMessage(text, scope: widget.scope);
-      final reply = res['reply'] as Map<String, dynamic>?;
-      if (!mounted) return;
-      if (reply != null) {
-        setState(() => _messages = [..._messages, reply]);
-        _scrollToBottom();
+      await for (final evt in widget.api.streamChatMessage(text, scope: widget.scope)) {
+        if (!mounted || assistantIdx >= _messages.length) break;
+        final type = (evt['type'] ?? '').toString();
+        if (type == 'meta') {
+          setState(() {
+            final next = List<dynamic>.from(_messages);
+            final cur = Map<String, dynamic>.from(next[assistantIdx] as Map);
+            cur['thought_steps'] = evt['thought_steps'] ?? <dynamic>[];
+            cur['alerts'] = evt['alerts'] ?? <dynamic>[];
+            cur['proposals'] = evt['proposals'] ?? <dynamic>[];
+            cur['aval'] = evt['aval'];
+            cur['model_tier'] = (evt['model_tier'] ?? '').toString();
+            cur['ai_provider'] = cur['model_tier'] == 'deterministic' ? 'fast-rules' : 'gerando...';
+            next[assistantIdx] = cur;
+            _messages = next;
+          });
+          _scrollToBottom();
+        } else if (type == 'token') {
+          final piece = (evt['text'] ?? '').toString();
+          if (piece.isEmpty) continue;
+          buffer.write(piece);
+          setState(() {
+            final next = List<dynamic>.from(_messages);
+            final cur = Map<String, dynamic>.from(next[assistantIdx] as Map);
+            cur['content'] = buffer.toString();
+            final prov = (evt['provider'] ?? '').toString();
+            if (prov.isNotEmpty) cur['ai_provider'] = prov;
+            next[assistantIdx] = cur;
+            _messages = next;
+          });
+          _scrollToBottom();
+        } else if (type == 'done') {
+          receivedDone = true;
+          final replyRaw = evt['reply'];
+          if (replyRaw is Map) {
+            final finalReply = Map<String, dynamic>.from(replyRaw);
+            finalReply['streaming'] = false;
+            setState(() {
+              final next = List<dynamic>.from(_messages);
+              next[assistantIdx] = finalReply;
+              _messages = next;
+            });
+            _scrollToBottom();
+          }
+        }
       }
-    } catch (e) {
-      if (!mounted) return;
-      showSnack(context, e.toString(), isError: true);
+
+      if (!receivedDone && buffer.isEmpty && mounted && assistantIdx < _messages.length) {
+        final res = await widget.api.sendChatMessage(text, scope: widget.scope);
+        final reply = res['reply'] as Map<String, dynamic>?;
+        if (!mounted) return;
+        if (reply != null && assistantIdx < _messages.length) {
+          setState(() {
+            final next = List<dynamic>.from(_messages);
+            next[assistantIdx] = reply;
+            _messages = next;
+          });
+          _scrollToBottom();
+        }
+      }
+    } catch (_) {
+      if (buffer.isEmpty && mounted) {
+        try {
+          final res = await widget.api.sendChatMessage(text, scope: widget.scope);
+          final reply = res['reply'] as Map<String, dynamic>?;
+          if (!mounted) return;
+          if (reply != null && assistantIdx < _messages.length) {
+            setState(() {
+              final next = List<dynamic>.from(_messages);
+              next[assistantIdx] = reply;
+              _messages = next;
+            });
+            _scrollToBottom();
+          }
+        } catch (fallbackErr) {
+          if (!mounted) return;
+          if (assistantIdx < _messages.length) {
+            setState(() {
+              final next = List<dynamic>.from(_messages);
+              next.removeAt(assistantIdx);
+              _messages = next;
+            });
+          }
+          showSnack(context, fallbackErr.toString(), isError: true);
+        }
+      }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted && assistantIdx < _messages.length) {
+        final cur = Map<String, dynamic>.from(_messages[assistantIdx] as Map);
+        if (cur['streaming'] == true) {
+          cur['streaming'] = false;
+          final next = List<dynamic>.from(_messages);
+          next[assistantIdx] = cur;
+          setState(() {
+            _messages = next;
+            _sending = false;
+          });
+        } else {
+          setState(() => _sending = false);
+        }
+      } else if (mounted) {
+        setState(() => _sending = false);
+      }
     }
   }
 
@@ -224,7 +328,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                   ],
-                                  Text((msg['content'] ?? '').toString()),
+                                  Text(
+                                    (msg['streaming'] == true && (msg['content'] ?? '').toString().isEmpty)
+                                        ? 'Analisando seus dados e escrevendo...'
+                                        : (msg['content'] ?? '').toString(),
+                                    style: TextStyle(
+                                      fontStyle: (msg['streaming'] == true && (msg['content'] ?? '').toString().isEmpty)
+                                          ? FontStyle.italic
+                                          : FontStyle.normal,
+                                    ),
+                                  ),
                                   if (!isUser && alerts.isNotEmpty) ...[
                                     const SizedBox(height: 8),
                                     ...alerts.map((a) {
@@ -271,9 +384,19 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   if (!isUser && provider.isNotEmpty) ...[
                                     const SizedBox(height: 6),
-                                    Text(
-                                      'Motor: $provider',
-                                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                                    Builder(
+                                      builder: (_) {
+                                        final latMs = int.tryParse((msg['latency_ms'] ?? 0).toString()) ?? 0;
+                                        final latLbl = formatLatencyLabel(latMs);
+                                        final tier = (msg['model_tier'] ?? '').toString();
+                                        final parts = <String>['Motor: $provider'];
+                                        if (tier.isNotEmpty) parts.add(tier);
+                                        if (latLbl.isNotEmpty) parts.add(latLbl);
+                                        return Text(
+                                          parts.join(' · '),
+                                          style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                                        );
+                                      },
                                     ),
                                   ],
                                 ],

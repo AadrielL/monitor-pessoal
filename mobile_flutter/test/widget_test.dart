@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monitor_pessoal/main.dart';
 import 'package:monitor_pessoal/services/update_service.dart';
 import 'package:monitor_pessoal/theme/app_theme.dart';
+import 'package:monitor_pessoal/widgets/common_widgets.dart';
 import 'package:monitor_pessoal/widgets/copilot_widgets.dart';
 import 'package:monitor_pessoal/widgets/finance_charts.dart';
 import 'package:monitor_pessoal/widgets/update_banner.dart';
@@ -172,5 +173,8 @@ void main() {
 
     expect(find.text('Nova versão v0.4.1 disponível'), findsOneWidget);
     expect(find.text('Atualizar'), findsOneWidget);
+    expect(formatLatencyLabel(0), '');
+    expect(formatLatencyLabel(45), '45ms');
+    expect(formatLatencyLabel(1800), '1.8s');
   });
 }

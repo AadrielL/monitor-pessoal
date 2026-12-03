@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_client.dart';
 import '../services/update_service.dart';
@@ -50,11 +52,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return '${_refDate.year}-$m-$d';
   }
 
+  String get _cacheKey => 'dash_cache_${widget.scope}_${widget.selectedPeriod}';
+
   @override
   void initState() {
     super.initState();
+    _restoreCache();
     _load();
     _checkAppUpdate();
+  }
+
+  Future<void> _restoreCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cacheKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final sum = decoded['summary'];
+      final per = decoded['period'];
+      if (sum is Map && per is Map && _periodData == null && mounted) {
+        setState(() {
+          _summaryData = Map<String, dynamic>.from(sum);
+          _periodData = Map<String, dynamic>.from(per);
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      // Cache local opcional: ignora erros
+    }
   }
 
   Future<void> _checkAppUpdate() async {
@@ -71,6 +97,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void didUpdateWidget(covariant DashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scope != widget.scope || oldWidget.selectedPeriod != widget.selectedPeriod) {
+      setState(() {
+        _summaryData = null;
+        _periodData = null;
+      });
+      _restoreCache();
       _load();
     }
   }
@@ -81,17 +112,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     try {
-      final sum = await widget.api.getDashboard(scope: widget.scope);
-      final per = await widget.api.getPeriodDashboard(
-        period: widget.selectedPeriod,
-        date: _refIso,
-        scope: widget.scope,
-      );
+      final results = await Future.wait<Map<String, dynamic>>([
+        widget.api.getDashboard(scope: widget.scope),
+        widget.api.getPeriodDashboard(
+          period: widget.selectedPeriod,
+          date: _refIso,
+          scope: widget.scope,
+        ),
+      ]);
+      final sum = results[0];
+      final per = results[1];
       if (!mounted) return;
       setState(() {
         _summaryData = sum;
         _periodData = per;
       });
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_cacheKey, jsonEncode({'summary': sum, 'period': per}));
+      } catch (_) {
+        // Ignora falha ao gravar cache local
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());

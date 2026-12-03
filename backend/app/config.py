@@ -54,6 +54,10 @@ class Settings:
     sync_interval_minutes: int
     github_repo: str = "AadrielL/monitor-pessoal"
     github_token: str = ""
+    ollama_fast_model: str = "qwen2.5:1.5b"
+    ollama_keep_alive: str = "20m"
+    ollama_num_ctx: int = 2048
+    fast_deterministic_replies: bool = True
 
 
 RUNTIME_OVERRIDE_KEYS = (
@@ -122,4 +126,8 @@ def get_settings(db_path: str | Path | None = None) -> Settings:
         sync_interval_minutes=max(0, int(os.getenv("SYNC_INTERVAL_MINUTES", "15"))),
         github_repo=os.getenv("GITHUB_REPO", "AadrielL/monitor-pessoal").strip() or "AadrielL/monitor-pessoal",
         github_token=os.getenv("GITHUB_TOKEN", "").strip(),
+        ollama_fast_model=os.getenv("OLLAMA_FAST_MODEL", "qwen2.5:1.5b").strip(),
+        ollama_keep_alive=os.getenv("OLLAMA_KEEP_ALIVE", "20m").strip() or "20m",
+        ollama_num_ctx=min(8192, max(512, int(os.getenv("OLLAMA_NUM_CTX", "2048")))),
+        fast_deterministic_replies=_as_bool(os.getenv("FAST_DETERMINISTIC_REPLIES"), default=True),
     )

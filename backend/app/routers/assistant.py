@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..agents.react_orchestrator import (
@@ -42,6 +44,7 @@ class ProposalApproveRequest(BaseModel):
 @router.post("/react")
 async def run_react_copilot(
     body: ReactRequest,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user),
 ) -> dict[str, Any]:
     orchestrator = ReActOrchestrator()
@@ -49,6 +52,36 @@ async def run_react_copilot(
         text=body.message.strip(),
         user=current_user,
         scope=body.scope,
+        background_tasks=background_tasks,
+    )
+
+
+@router.post("/chat/stream")
+async def stream_chat_copilot(
+    body: ReactRequest,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user),
+) -> StreamingResponse:
+    orchestrator = ReActOrchestrator()
+
+    async def event_stream():
+        async for evt in orchestrator.stream_run(
+            text=body.message.strip(),
+            user=current_user,
+            scope=body.scope,
+            background_tasks=background_tasks,
+        ):
+            yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+        background=background_tasks,
     )
 
 
