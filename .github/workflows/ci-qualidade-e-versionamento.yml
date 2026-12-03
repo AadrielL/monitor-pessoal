@@ -34,6 +34,7 @@ jobs:
       - name: Validar Docker Compose e imagem do backend
         run: |
           docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.wsl.yml config --quiet
           docker build -t monitor-pessoal-backend:ci ./backend
           docker run -d --name monitor-ci-smoke -p 18765:8765 \
             -e DISABLE_SCHEDULER=1 \

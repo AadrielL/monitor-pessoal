@@ -1,0 +1,9 @@
+services:
+  backend:
+    volumes: !override
+      - monitor_data:/app/data
+    environment:
+      OLLAMA_BASE_URL: "${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}"
+
+volumes:
+  monitor_data: {}

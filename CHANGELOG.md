@@ -11,6 +11,7 @@ Este arquivo é atualizado automaticamente pela esteira `scripts/auto_commit.py`
 
 ### Adicionado
 - **docker**: empacotar servidor e Ollama com Docker Compose e Nginx — *Permitir subir todo o backend e o Ollama com um unico comando docker compose no PC ou na VPS Hostinger com Nginx.*
+- **docker**: adicionar modo leve WSL2 sem Docker Desktop e sem duplicar Ollama — *Permitir rodar o monitor-backend diretamente no Docker Engine nativo do Ubuntu WSL2 com volume ext4 para SQLite e reaproveitando o Ollama do Windows sem pesar na RAM.*
 ### Corrigido
 - **test**: rolar ListView no teste do assistente de permissoes — *Corrigir falha do flutter test no GitHub Actions causada por itens fora da viewport padrao 800x600 no ListView.*
 

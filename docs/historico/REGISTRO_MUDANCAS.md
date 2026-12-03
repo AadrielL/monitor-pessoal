@@ -325,3 +325,17 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `iniciar-docker.bat`
 
 ---
+
+## [2026-12-03 12:38] `v0.2.3` — `feat(docker): adicionar modo leve WSL2 sem Docker Desktop e sem duplicar Ollama`
+
+- **Por quê:** Permitir rodar o monitor-backend diretamente no Docker Engine nativo do Ubuntu WSL2 com volume ext4 para SQLite e reaproveitando o Ollama do Windows sem pesar na RAM.
+- **Como foi feito:** Adiciona docker-compose.wsl.yml com volume monitor_data, scripts/subir-wsl.sh, iniciar-wsl.bat, secao WSL2 em docs/guias/DOCKER.md e validacao compose no CI.
+- **Impacto / Verificação:** 5 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (5):**
+  - `.github/workflows/ci-qualidade-e-versionamento.yml`
+  - `docker-compose.wsl.yml`
+  - `docs/guias/DOCKER.md`
+  - `iniciar-wsl.bat`
+  - `scripts/subir-wsl.sh`
+
+---

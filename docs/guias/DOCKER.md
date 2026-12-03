@@ -37,6 +37,41 @@ Se você já tem o **Ollama instalado nativamente no Windows** *(recomendado em 
 
 ---
 
+## 2.1. Rodando direto no WSL2 (Sem Docker Desktop e Usando o Ollama do Windows — Mais Leve!)
+
+Se o seu **Ubuntu no WSL2** já tem Docker nativo instalado, essa é a forma **mais leve** no PC (dispensa o Docker Desktop e não sobe um segundo Ollama):
+
+- **Caminho do projeto no WSL2:** `/mnt/c/meus projetos/monitor-pessoal`
+- **Comando dentro do Ubuntu WSL2:**
+  ```bash
+  cd "/mnt/c/meus projetos/monitor-pessoal"
+  bash scripts/subir-wsl.sh
+  ```
+- **Pelo Windows (duplo clique):** execute [`iniciar-wsl.bat`](../../iniciar-wsl.bat).
+
+O script usa [`docker-compose.wsl.yml`](../../docker-compose.wsl.yml), que sobe **apenas** o container `monitor-backend` (~80 MB de RAM), grava o SQLite WAL em volume Linux ext4 nativo (`monitor_data`) para máxima performance e aponta automaticamente para o Ollama do Windows.
+
+### Conectando ao Ollama do Windows e aos Celulares no Wi-Fi (Windows 11)
+Como o Ollama roda no Windows (`127.0.0.1:11434`) e os celulares na rede acessam seu IP do Wi-Fi (`192.168.10.100:8765`), você tem duas opções:
+
+1. **Opção mais limpa no Windows 11 (`networkingMode=mirrored`):**
+   Crie/edite `C:\Users\morai\.wslconfig`:
+   ```ini
+   [wsl2]
+   networkingMode=mirrored
+   ```
+   *(Quando puder reiniciar o WSL com `wsl --shutdown`, o WSL passa a compartilhar `127.0.0.1` e o IP do Wi-Fi diretamente com o Windows!)*
+2. **Sem reiniciar o WSL:**
+   - Defina a variável de ambiente do Windows `OLLAMA_HOST=0.0.0.0:11434` e reinicie o app Ollama (e libere a porta `11434` no Firewall do Windows para a rede WSL).
+   - Para encaminhar a porta `8765` do Wi-Fi para o WSL2, execute em PowerShell Administrador:
+     ```powershell
+     $wslIp = (wsl -d Ubuntu hostname -I).Trim().Split()[0]
+     netsh interface portproxy add v4tov4 listenport=8765 listenaddress=0.0.0.0 connectport=8765 connectaddress=$wslIp
+     New-NetFirewallRule -DisplayName "Monitor Pessoal 8765" -Direction Inbound -LocalPort 8765 -Protocol TCP -Action Allow
+     ```
+
+---
+
 ## 3. Rodando 24h Direto na VPS Hostinger (`179.66.138.16`) com Nginx
 
 Se preferir deixar o servidor ligado 24h direto na sua VPS *(sem precisar manter o PC de casa ligado)*:
