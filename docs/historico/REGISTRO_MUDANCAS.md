@@ -76,3 +76,15 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `backend/app/routers/interests.py`
 
 ---
+
+## [2026-12-02 23:16] `v0.1.0` — `test(backend): adicionar suite automatizada de importadores, agentes e API`
+
+- **Por quê:** Garantir confiabilidade de ingestao WhatsApp, importacao CSV/XLSX/OFX, calculo de score e roteamento IA
+- **Como foi feito:** Criados conftest.py, test_importers.py e test_api.py com SQLite isolado em tmp_path e mocks de IMAP/HTTP/IA
+- **Impacto / Verificação:** 3 arquivo(s) | pytest backend passou (14 passed, 1 warning in 4.13s)
+- **Arquivos (3):**
+  - `backend/tests/conftest.py`
+  - `backend/tests/test_api.py`
+  - `backend/tests/test_importers.py`
+
+---
