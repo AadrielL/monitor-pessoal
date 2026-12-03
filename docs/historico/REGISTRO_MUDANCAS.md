@@ -307,3 +307,21 @@ Atualizado automaticamente pela esteira [`scripts/auto_commit.py`](../../scripts
   - `mobile_flutter/test/widget_test.dart`
 
 ---
+
+## [2026-12-03 12:26] `v0.2.3` — `feat(docker): empacotar servidor e Ollama com Docker Compose e Nginx`
+
+- **Por quê:** Permitir subir todo o backend e o Ollama com um unico comando docker compose no PC ou na VPS Hostinger com Nginx.
+- **Como foi feito:** Adiciona backend/Dockerfile, .dockerignore, docker-compose.yml (backend, ollama e ollama-init), iniciar-docker.bat, deploy/vps/nginx-monitor.conf, guia DOCKER.md e smoke test Docker no CI.
+- **Impacto / Verificação:** 9 arquivo(s) | checagem de arquivos e governança aprovada
+- **Arquivos (9):**
+  - `.github/workflows/ci-qualidade-e-versionamento.yml`
+  - `README.md`
+  - `backend/.dockerignore`
+  - `backend/Dockerfile`
+  - `deploy/vps/nginx-monitor.conf`
+  - `docker-compose.yml`
+  - `docs/README.md`
+  - `docs/guias/DOCKER.md`
+  - `iniciar-docker.bat`
+
+---

@@ -17,8 +17,9 @@ Sistema pessoal e de casal (**Adriel Morais & Ludmylla Teixeira**) hospedado no 
 
 1. **Configure suas credenciais no servidor:**
    Edite `backend\.env` seguindo o [Guia Completo de Variáveis de Ambiente](docs/guias/CONFIGURACAO_VARIAVEIS.md) (`APP_ACCESS_PIN`, `PARTNER_DEFAULT_PIN`, `GEMINI_API_KEY`, `IMAP_USER`/`IMAP_PASSWORD` e `WEBHOOK_TOKEN`).
-2. **Suba o servidor no PC:**
-   Dê um duplo clique em [`iniciar-servidor.bat`](iniciar-servidor.bat) — ele mostra automaticamente o endereço `http://<IP_DO_PC>:8765` para usar no Wi-Fi de casa.
+2. **Suba o servidor no PC (Python direto ou Docker):**
+   - **Via Docker (tudo em container):** abra o Docker Desktop e execute `docker compose up -d --build` (ou dê um duplo clique em [`iniciar-docker.bat`](iniciar-docker.bat)) — veja [`docs/guias/DOCKER.md`](docs/guias/DOCKER.md).
+   - **Via Python local:** dê um duplo clique em [`iniciar-servidor.bat`](iniciar-servidor.bat) — ele mostra automaticamente o endereço `http://<IP_DO_PC>:8765` para usar no Wi-Fi de casa.
 3. **Instale os APKs gerados no GitHub Actions:**
    Siga [Build do APK na Nuvem](docs/guias/BUILD_APK_NUVEM.md) e [Modo Casal, Nubank, Voz & Biometria](docs/guias/MODO_CASAL_E_VOZ.md).
 
@@ -39,6 +40,7 @@ Para registrar alterações usando a esteira automatizada:
 ## Guias de Operação
 
 - [Configuração das Variáveis de Ambiente (.env)](docs/guias/CONFIGURACAO_VARIAVEIS.md)
+- [Docker Compose e VPS Nginx](docs/guias/DOCKER.md)
 - [Modo Casal, Leitor Nubank, Voz & Biometria](docs/guias/MODO_CASAL_E_VOZ.md)
 - [Acesso Remoto (Hostinger VPS + Tailscale)](docs/guias/ACESSO_REMOTO.md)
 - [Notificações do WhatsApp e Bancos](docs/guias/WHATSAPP_NOTIFICACOES.md)

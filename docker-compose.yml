@@ -1,0 +1,65 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: monitor-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "5m"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: monitor-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        MODEL="$${OLLAMA_MODEL:-qwen2.5:3b}"
+        echo "[ollama-init] Verificando modelo $$MODEL..."
+        ollama list | grep -Fq "$$MODEL" || ollama pull "$$MODEL"
+        echo "[ollama-init] Modelo $$MODEL pronto."
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: monitor-backend
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8765}:8765"
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "8765"
+      DATABASE_PATH: "/app/data/monitor.db"
+      OLLAMA_BASE_URL: "${DOCKER_OLLAMA_URL:-http://ollama:11434}"
+      TZ: "America/Sao_Paulo"
+    volumes:
+      - ./backend/data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      ollama:
+        condition: service_started
+
+volumes:
+  ollama_models: {}
